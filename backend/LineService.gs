@@ -83,6 +83,63 @@ const LineService = {
   },
 
   /**
+   * 查詢本月 LINE Messaging API 推播訊息額度與剩餘量
+   */
+  getQuotaInfo: function() {
+    const token = CONFIG.LINE.CHANNEL_ACCESS_TOKEN;
+    if (!token || token.startsWith('YOUR_')) {
+      Logger.log('[LineService Quota] 尚未設定 LINE_CHANNEL_ACCESS_TOKEN');
+      return { success: false, message: '尚未設定 LINE_CHANNEL_ACCESS_TOKEN' };
+    }
+
+    const headers = { 'Authorization': 'Bearer ' + token };
+    let totalQuota = 0;
+    let quotaType = 'limited';
+
+    // 1. 查詢本月上限
+    try {
+      const resLimit = UrlFetchApp.fetch('https://api.line.me/v2/bot/message/quota', {
+        method: 'get',
+        headers: headers,
+        muteHttpExceptions: true
+      });
+      if (resLimit.getResponseCode() === 200) {
+        const data = JSON.parse(resLimit.getContentText());
+        quotaType = data.type; // 'limited' or 'none'
+        totalQuota = (quotaType === 'none') ? '無上限' : (data.value || 0);
+      }
+    } catch (e) {
+      Logger.log('[Quota Limit Fetch Error] ' + e.toString());
+    }
+
+    // 2. 查詢本月已使用量
+    let totalUsage = 0;
+    try {
+      const resUsage = UrlFetchApp.fetch('https://api.line.me/v2/bot/message/quota/consumption', {
+        method: 'get',
+        headers: headers,
+        muteHttpExceptions: true
+      });
+      if (resUsage.getResponseCode() === 200) {
+        const data = JSON.parse(resUsage.getContentText());
+        totalUsage = data.totalUsage || 0;
+      }
+    } catch (e) {
+      Logger.log('[Quota Usage Fetch Error] ' + e.toString());
+    }
+
+    const remaining = (typeof totalQuota === 'number') ? Math.max(0, totalQuota - totalUsage) : '無上限';
+
+    return {
+      success: true,
+      quotaType: quotaType,
+      totalQuota: totalQuota,
+      totalUsage: totalUsage,
+      remaining: remaining
+    };
+  },
+
+  /**
    * 推播個人打卡戰績卡片至 30 人大群組（依需求：每人打卡只發送至大群組）
    */
   notifyCheckinMainGroup: function(payload) {

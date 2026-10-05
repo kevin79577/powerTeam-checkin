@@ -220,7 +220,25 @@ function handleLineWebhook(events) {
         return;
       }
 
-      // 2. 指令：輸入「選單」、「menu」、「/menu」、「打卡」、「戰報」、「排行榜」、「功能」
+      // 2. 指令：輸入 /quota、/額度、額度、查額度，Bot 立即回覆本月推播剩餘量
+      const quotaTriggers = ['/quota', 'quota', '/額度', '額度', '查額度', '/查額度'];
+      if (quotaTriggers.includes(userText)) {
+        const q = LineService.getQuotaInfo();
+        let quotaMsg = '';
+        if (q.success) {
+          quotaMsg = `📊【LINE 推播訊息額度報告】\n` +
+            `• 本月上限：${q.totalQuota} 則\n` +
+            `• 目前已用：${q.totalUsage} 則\n` +
+            `• 剩餘可用：${q.remaining} 則\n\n` +
+            `💡 備註：群組成員主動打卡回覆或點擊選單不扣額度，只有機器人主動發送推播至大群組或排程時才會計入。`;
+        } else {
+          quotaMsg = `⚠️ 額度查詢失敗：${q.message}`;
+        }
+        LineService.replyMessage(replyToken, [{ type: 'text', text: quotaMsg }]);
+        return;
+      }
+
+      // 3. 指令：輸入「選單」、「menu」、「/menu」、「打卡」、「戰報」、「排行榜」、「功能」
       // 機器人立即彈出雙格 Flex 導航選單 (左：每日打卡 ｜ 右：團隊戰報)
       const menuTriggers = ['選單', 'menu', '/menu', '打卡', '戰報', '排行榜', '功能', '戰隊'];
       const isMenuMatch = menuTriggers.some(kw => userText === kw || userText === `/${kw}`);
@@ -706,6 +724,24 @@ function runTestWeeklyMainGroupBroadcast() {
  */
 function runTestDailyMorningAspirationBroadcast() {
   return testDailyMorningAspirationBroadcast();
+}
+
+/**
+ * 🛠️ 供 GAS 編輯器直接執行的一鍵查詢 LINE 剩餘推播額度函式
+ */
+function checkLineQuota() {
+  Logger.log('=== [LINE 官方帳號推播訊息額度查詢] ===');
+  const info = LineService.getQuotaInfo();
+  if (!info.success) {
+    Logger.log('❌ 查詢失敗：' + info.message);
+    return info;
+  }
+  Logger.log(`📊 方案類型：${info.quotaType === 'none' ? '無限制 (一般方案/付費方案)' : '有限制額度'}`);
+  Logger.log(`🎯 本月上限總額度 (Total Quota): ${info.totalQuota} 則`);
+  Logger.log(`📤 本月目前已消耗則數 (Total Usage): ${info.totalUsage} 則`);
+  Logger.log(`✨ 本月剩餘可用推播則數 (Remaining): ${info.remaining} 則`);
+  Logger.log('========================================');
+  return info;
 }
 
 
