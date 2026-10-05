@@ -1,0 +1,29 @@
+/* style.css - 行動端微互動與流暢視覺樣式 */
+
+/* 消除行動端點擊反白高亮 */
+* {
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+}
+
+input, textarea, select {
+  user-select: text;
+}
+
+/* 按鈕按壓微回饋 */
+button:active {
+  transform: scale(0.96);
+  transition: transform 0.08s ease-in-out;
+}
+
+/* 滾動條美化 */
+::-webkit-scrollbar {
+  width: 4px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: #CBD5E1;
+  border-radius: 4px;
+}
