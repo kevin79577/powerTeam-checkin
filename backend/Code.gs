@@ -202,45 +202,53 @@ function doPost(e) {
  * 處理 LINE Webhook 特殊指令 (如選單喚出、獲取群組 Group ID、Tag 機器人回應)
  */
 function handleLineWebhook(events) {
-  events.forEach(event => {
+  Logger.log(`[Webhook] 收到 ${events.length} 個事件`);
+
+  events.forEach((event, idx) => {
+    Logger.log(`[Webhook 事件 #${idx + 1}] Type: ${event.type}`);
+
     // A. 處理 postback 事件（使用者點擊選單按鈕，完全不丟出個人文字！）
     if (event.type === 'postback') {
       const data = event.postback ? event.postback.data : '';
       const replyToken = event.replyToken;
       const userId = (event.source && event.source.userId) ? event.source.userId : '';
+      Logger.log(`[Webhook Postback] data=${data}, userId=${userId}`);
       handlePostbackAction(data, replyToken, userId);
       return;
     }
 
     // B. 處理文字訊息事件
     if (event.type === 'message' && event.message.type === 'text') {
-      const userText = event.message.text.trim().toLowerCase();
+      const rawText = (event.message.text || '').trim();
+      const userText = rawText.toLowerCase();
       const replyToken = event.replyToken;
-      const userId = (event.source && event.source.userId) ? event.source.userId : '';
+      const source = event.source || {};
+      const userId = source.userId || '';
+      const isGroup = source.type === 'group';
 
-      // 檢查是否 Tag 了機器人
+      Logger.log(`[Webhook 訊息] 來自=${source.type}, 文字=「${rawText}」, replyToken=${replyToken ? '有' : '無'}`);
+
+      // 檢查是否 Tag 了機器人 (支援官方 mention.mentionees 或文字帶 @)
       const isMentioned = !!(
-        event.message.mention &&
-        event.message.mention.mentionees &&
-        event.message.mention.mentionees.some(m => m.isSelf)
+        (event.message.mention && event.message.mention.mentionees && event.message.mention.mentionees.some(m => m.isSelf)) ||
+        rawText.includes('@')
       );
 
       // 1. 指令：輸入 /id 或 /groupid，Bot 回覆當前群組或使用者 ID（用於測試群與設定）
-      if (userText === '/id' || userText === '/groupid') {
-        const source = event.source;
+      if (userText === '/id' || userText === '/groupid' || userText === 'id' || userText === 'groupid') {
         let replyMsg = '';
-        if (source.type === 'group') {
+        if (isGroup) {
           replyMsg = `📍 此群組 Group ID 為：\n${source.groupId}\n\n（請複製此 ID 填入 System_Config 工作表中）`;
         } else {
-          replyMsg = `👤 您的 LINE UID 為：\n${source.userId}`;
+          replyMsg = `👤 您的 LINE UID 為：\n${userId}`;
         }
         LineService.replyMessage(replyToken, [{ type: 'text', text: replyMsg }]);
         return;
       }
 
       // 2. 指令：輸入 /quota、/額度、額度、查額度，Bot 立即回覆本月推播剩餘量
-      const quotaTriggers = ['/quota', 'quota', '/額度', '額度', '查額度', '/查額度'];
-      if (quotaTriggers.includes(userText)) {
+      const quotaTriggers = ['quota', '額度', '查額度', '點數', '剩餘額度'];
+      if (quotaTriggers.some(kw => userText.includes(kw))) {
         const q = LineService.getQuotaInfo();
         let quotaMsg = '';
         if (q.success) {
@@ -256,19 +264,22 @@ function handleLineWebhook(events) {
         return;
       }
 
-      // 3. 核心：使用者 Tag 機器人 或 輸入「選單/menu/功能」
+      // 3. 核心：使用者 Tag 機器人、輸入「選單/menu/功能」或 在一對一聊天室輸入任意文字
       // 機器人立即彈出 6 大功能行動按鈕選單 (點選不產生文字)
-      const menuTriggers = ['選單', 'menu', '/menu', '功能', 'help', '指令', '小幫手'];
-      const isMenuMatch = menuTriggers.some(kw => userText === kw || userText === `/${kw}`);
+      const menuTriggers = ['選單', 'menu', '功能', 'help', '指令', '小幫手', '打卡', '戰報', '戰隊'];
+      const isMenuMatch = menuTriggers.some(kw => userText.includes(kw));
+      // 若為 1 對 1 私聊，任何訊息皆觸發選單；若在群組，則需 Tag 機器人或符合關鍵字
+      const shouldTriggerMenu = isMentioned || isMenuMatch || (!isGroup);
 
-      if (isMentioned || isMenuMatch) {
+      if (shouldTriggerMenu) {
         let senderName = '';
         if (userId) {
           const m = SheetService.getMemberByUid(userId);
           if (m) senderName = m.name;
         }
         const menuFlex = LineService.buildTagMenuFlex(senderName);
-        LineService.replyMessage(replyToken, menuFlex);
+        const res = LineService.replyMessage(replyToken, menuFlex);
+        Logger.log(`[Webhook 彈出選單結果]: ${res ? '成功 ✅' : '失敗 ❌'}`);
         return;
       }
     }
