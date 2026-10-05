@@ -533,7 +533,7 @@
     window.GAS_API_URL = 'https://script.google.com/macros/s/AKfycbzZWr8GgjN5Xyp8QOaX5lpV-oJ0j5gaKmNaIzR0d_kVlgHboffZD11O8y6KnSzcelD3/exec' || localStorage.getItem('POWER_TEAM_GAS_URL') || '';
 
     /**
-     * 🌐 後端雙模適配器：支援 GAS 內部執行 (google.script.run) 與 GitHub Pages (fetch REST API)
+     * 🌐 後端雙模適配器：支援 GAS 內部執行 (google.script.run) 與獨立模式 (fetch REST API)
      */
     const BackendAPI = {
       async getInitialData(lineUid) {
@@ -547,7 +547,7 @@
         }
         const apiUrl = window.GAS_API_URL || localStorage.getItem('POWER_TEAM_GAS_URL');
         if (apiUrl) {
-          const res = await fetch(`${apiUrl}?action=getInitialData&lineUid=${encodeURIComponent(lineUid)}`);
+          const res = await fetch(apiUrl + '?action=getInitialData&lineUid=' + encodeURIComponent(lineUid));
           return await res.json();
         }
         throw new Error('未設定 GAS_API_URL');
@@ -608,7 +608,7 @@
         }
         const apiUrl = window.GAS_API_URL || localStorage.getItem('POWER_TEAM_GAS_URL');
         if (apiUrl) {
-          const res = await fetch(`${apiUrl}?action=getTeamPerformance&period=${period}&param=${encodeURIComponent(param)}&groupId=${group}`);
+          const res = await fetch(apiUrl + '?action=getTeamPerformance&period=' + encodeURIComponent(period) + '&param=' + encodeURIComponent(param) + '&groupId=' + encodeURIComponent(group));
           return await res.json();
         }
         throw new Error('未設定 GAS_API_URL');
@@ -625,7 +625,7 @@
         }
         const apiUrl = window.GAS_API_URL || localStorage.getItem('POWER_TEAM_GAS_URL');
         if (apiUrl) {
-          const res = await fetch(`${apiUrl}?action=getPersonalSummary&lineUid=${encodeURIComponent(lineUid)}`);
+          const res = await fetch(apiUrl + '?action=getPersonalSummary&lineUid=' + encodeURIComponent(lineUid));
           return await res.json();
         }
         throw new Error('未設定 GAS_API_URL');
@@ -1027,195 +1027,18 @@
     }
 
     /**
-     * 🚀 點擊分享卡片核心處理：
-     * 雙軌保證主動發送：
-     * 1. 軌道 A (優先推薦)：若在 LINE 內開啟，呼叫官方 shareTargetPicker 彈出原生群組選擇視窗，
-     *    勾選小組群或大群後，由 LINE 主動代發精美 Flex 戰績卡片至群組！
-     *    （零額度消耗、免手動複製貼上、自動完成發送！）
-     * 2. 軌道 B (安全備援)：若在外部瀏覽器或無法使用 picker，開啟 LINE 原生傳送對象清單並自動複製戰報。
+     * 📋 複製戰報文字至剪貼簿（備份留存用）
      */
-    async function handleShareCardClick(e) {
-      if (e && e.preventDefault) e.preventDefault();
-      var shareBtn = document.getElementById('btnCustomModalShare');
-      if (!shareBtn) return;
-
-      shareBtn.disabled = true;
-      shareBtn.innerHTML = '<span>⏳</span> <span>連線 LINE 服務中...</span>';
-
-      try {
-        // 1. 等待 LIFF 就緒
-        try {
-          await getLiffReady();
-        } catch (err) {
-          console.warn('getLiffReady error:', err);
-        }
-
-        var isLiffReady = typeof liff !== 'undefined' && !!window._liffInitialized;
-        var isInClient = false;
-        var isLoggedIn = false;
-        var isShareAvail = false;
-
-        try {
-          isInClient = typeof liff !== 'undefined' && typeof liff.isInClient === 'function' && liff.isInClient();
-        } catch (e) { console.warn('isInClient err:', e); }
-
-        try {
-          isLoggedIn = typeof liff !== 'undefined' && typeof liff.isLoggedIn === 'function' && liff.isLoggedIn();
-        } catch (e) { console.warn('isLoggedIn err:', e); }
-
-        try {
-          isShareAvail = typeof liff !== 'undefined' && typeof liff.isApiAvailable === 'function' && liff.isApiAvailable('shareTargetPicker');
-        } catch (e) { console.warn('isShareAvail err:', e); }
-
-        // 2. 若在外部瀏覽器且尚未登入 LINE，引導使用者登入以啟用 shareTargetPicker
-        if (!isInClient && !isLoggedIn && typeof liff !== 'undefined' && typeof liff.login === 'function') {
-          shareBtn.innerHTML = '<span>🔐</span> <span>引導 LINE 登入中...</span>';
-          try {
-            liff.login();
-          } catch(err) {
-            console.error('liff.login error:', err);
-            shareBtn.disabled = false;
-            shareBtn.innerHTML = '<span>📤</span> <span>分享戰績卡片至群組</span>';
-            executeLineNativeShare(shareBtn);
-          }
-          return;
-        }
-
-        // 3. 準備發送的 Flex 訊息物件
-        var msgToSend = pendingFlexMessage;
-        if (typeof msgToSend === 'string') {
-          try { msgToSend = JSON.parse(msgToSend); } catch(e) {}
-        }
-
-        // 4. 檢查 chat_message.write 權限，若在後台新開啟但使用者尚未同意，呼叫 requestAll() 跳出同意授權彈窗
-        if (typeof liff !== 'undefined' && liff.permission && typeof liff.permission.query === 'function') {
-          try {
-            var perm = await liff.permission.query('chat_message.write');
-            if (perm && perm.state !== 'granted' && typeof liff.permission.requestAll === 'function') {
-              shareBtn.innerHTML = '<span>🔐</span> <span>請在彈窗點選「同意」...</span>';
-              await liff.permission.requestAll();
-            }
-          } catch (permErr) {
-            console.warn('[Permission check warn]', permErr);
-          }
-        }
-
-        // 5. 優先嘗試官方 shareTargetPicker（直接彈出群組選擇並代發 Flex 戰績卡片）
-        if (typeof liff !== 'undefined' && typeof liff.shareTargetPicker === 'function' && msgToSend) {
-          shareBtn.innerHTML = '<span>📲</span> <span>開啟群組選擇中...</span>';
-          try {
-            var res = await liff.shareTargetPicker([msgToSend]);
-            if (res) {
-              shareBtn.innerHTML = '<span>✓</span> <span>已成功發送至群組！</span>';
-              shareBtn.className = 'w-full py-3 bg-emerald-600 text-white text-sm font-bold rounded-2xl shadow transition flex items-center justify-center gap-1.5';
-              setTimeout(function() { closeCustomModal(); }, 1500);
-              return;
-            } else {
-              // 使用者在 LINE 群組清單中按了取消，或新開啟的權限尚未完全套用
-              shareBtn.disabled = false;
-              shareBtn.innerHTML = '<span>📤</span> <span>分享戰績卡片至群組</span>';
-              
-              showCustomAlert(
-                '未完成群組發送',
-                '若畫面剛才未彈出群組清單，原因為：\n新啟用的【chat_message.write】權限需重啟頁面以更新授權！\n\n💡 建議：\n1. 請關閉打卡視窗，重新點開 LIFF 連結\n2. 或點擊「確定」立即使用備援發送！',
-                'ℹ️',
-                'info',
-                function() { executeLineNativeShare(shareBtn); }
-              );
-              return;
-            }
-          } catch (err) {
-            console.error('[shareTargetPicker Error]', err);
-            var errMsg = (err && (err.message || err.code)) ? (err.message || err.code) : String(err);
-            var hint = '請確認：\n1. LINE Developers 的 Endpoint URL 是否為 https://kevin79577.github.io/powerTeam-checkin/\n2. 請關閉視窗後重新點開 LIFF 連結\n\n點擊「確定」將為您複製戰報並開啟 LINE 群組！';
-            
-            showCustomAlert(
-              '群組分享尚未開啟',
-              'LINE 回報：' + errMsg + '\n\n' + hint,
-              '⚠️',
-              'error',
-              function() { executeLineNativeShare(shareBtn); }
-            );
-            return;
-          }
-        }
-
-        // 6. 若無法執行 shareTargetPicker，詳細診斷原因並提供備援
-        var failReason = '';
-        if (!isLiffReady) {
-          failReason = 'LIFF 未能成功連線 (' + (window._liffInitError || '初始化逾時') + ')\n💡 請確認 LINE Developers Console 的 Endpoint URL 是否填為：\nhttps://kevin79577.github.io/powerTeam-checkin/';
-        } else if (!isLoggedIn) {
-          failReason = '尚未完成 LINE 登入';
-        } else if (!msgToSend) {
-          failReason = '戰績卡片資料讀取異常';
-        } else {
-          failReason = '當前 LIFF 尚未啟用 Share Target Picker 功能\n💡 請至 LINE Developers Console 將【Share Target Picker】設為 ON！';
-        }
-
-        showCustomAlert(
-          '提示：切換至備援發送',
-          failReason + '\n\n點擊「確定」將為您複製戰報並開啟 LINE 群組！',
-          'ℹ️',
-          'info',
-          function() {
-            executeLineNativeShare(shareBtn);
-          }
-        );
-
-      } catch (fatalErr) {
-        console.error('[handleShareCardClick Fatal]', fatalErr);
-        shareBtn.disabled = false;
-        shareBtn.innerHTML = '<span>📤</span> <span>分享戰績卡片至群組</span>';
-        executeLineNativeShare(shareBtn);
-      }
-    }
-    window.handleShareCardClick = handleShareCardClick;
-
-    /**
-     * 📲 LINE 原生分享執行器（穿透 Google Apps Script 沙盒，直接呼叫 LINE App 選擇傳送群組）
-     */
-    function executeLineNativeShare(shareBtn) {
-      if (shareBtn) {
-        shareBtn.innerHTML = '<span>📲</span> <span>開啟 LINE 群組中...</span>';
-      }
-
-      var text = buildShareText(pendingPayload || state);
-
-      // 同步先複製至剪貼簿（雙保險防丟失）
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(text).catch(function() {});
-      }
-
-      // 組合 LINE 分享連結
-      var lineBase = String.fromCharCode(104,116,116,112,115,58,47,47,108,105,110,101,46,109,101,47,82,47,115,104,97,114,101,63,116,101,120,116,61);
-      var lineUrl = lineBase + encodeURIComponent(text);
-
-      // 若在 LIFF 環境中，使用 liff.openWindow 穿透沙盒開啟；否則使用 window.open
-      if (typeof liff !== 'undefined' && typeof liff.openWindow === 'function') {
-        try {
-          liff.openWindow({ url: lineUrl, external: true });
-        } catch (e) {
-          window.open(lineUrl, '_blank');
-        }
-      } else {
-        window.open(lineUrl, '_blank');
-      }
-
-      setTimeout(function() {
-        if (shareBtn) {
-          shareBtn.disabled = false;
-          shareBtn.innerHTML = '<span>📤</span> <span>分享戰績卡片至群組</span>';
-        }
-      }, 2500);
-    }
-
     function fallbackCopyShareText(btn) {
       var text = buildShareText(pendingPayload || state);
       if (navigator.clipboard && navigator.clipboard.writeText) {
         navigator.clipboard.writeText(text).then(function() {
           if (btn) {
             btn.disabled = false;
-            btn.innerHTML = '<span>✓</span> <span>已複製戰報！請至群組貼上</span>';
+            btn.innerHTML = '<span>✓</span> <span>已複製戰報！可留存或貼上</span>';
+            setTimeout(function() {
+              btn.innerHTML = '<span>📋</span> <span>複製文字戰報 (備份留存)</span>';
+            }, 3000);
           }
         }).catch(function() {
           showManualCopyPrompt(btn, text);
@@ -1226,10 +1049,10 @@
     }
 
     function showManualCopyPrompt(btn, text) {
-      prompt('請手動複製以下打卡戰報文字發送至群組：', text);
+      prompt('請手動複製以下打卡戰報文字：', text);
       if (btn) {
         btn.disabled = false;
-        btn.innerHTML = '<span>📤</span> <span>分享戰績卡片至群組</span>';
+        btn.innerHTML = '<span>📋</span> <span>複製文字戰報 (備份留存)</span>';
       }
     }
 
