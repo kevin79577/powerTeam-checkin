@@ -804,7 +804,376 @@ const LineService = {
     };
   },
 
-  // ==========================================
+  /**
+   * 🎯 建立 Tag 機器人專屬互動選單 (6 大功能按鈕，使用者點選完全不丟出文字)
+   */
+  buildTagMenuFlex: function(senderName) {
+    const liffId = CONFIG.LINE.LIFF_ID && !CONFIG.LINE.LIFF_ID.startsWith('YOUR_') ? CONFIG.LINE.LIFF_ID : '';
+    const checkinUrl = liffId ? `https://liff.line.me/${liffId}?page=checkin` : 'https://line.me';
+
+    const greeting = senderName ? `嗨 ${senderName}！請選擇行動指令：` : '請點選下方行動指令：';
+
+    return {
+      type: 'flex',
+      altText: '⚡ Power Team 戰隊行動選單',
+      contents: {
+        type: 'bubble',
+        size: 'mega',
+        header: {
+          type: 'box',
+          layout: 'vertical',
+          backgroundColor: '#0F172A',
+          paddingAll: '16px',
+          contents: [
+            {
+              type: 'text',
+              text: '⚡ POWER TEAM 戰隊行動中心',
+              color: '#38BDF8',
+              weight: 'bold',
+              size: 'xs',
+              letterSpacing: '1px'
+            },
+            {
+              type: 'text',
+              text: greeting,
+              color: '#FFFFFF',
+              weight: 'bold',
+              size: 'sm',
+              margin: 'xs'
+            }
+          ]
+        },
+        body: {
+          type: 'box',
+          layout: 'vertical',
+          spacing: 'sm',
+          paddingAll: '14px',
+          contents: [
+            // 1. 進入個人今日打卡頁面
+            {
+              type: 'button',
+              style: 'primary',
+              color: '#2563EB',
+              height: 'sm',
+              action: {
+                type: 'uri',
+                label: '1. 📝 進入個人今日打卡頁面',
+                uri: checkinUrl
+              }
+            },
+            // 2. 丟出個人今日打卡flex卡片
+            {
+              type: 'button',
+              style: 'secondary',
+              color: '#EFF6FF',
+              height: 'sm',
+              action: {
+                type: 'postback',
+                label: '2. 🔥 丟出個人今日打卡卡片',
+                data: 'action=send_today_checkin_card'
+              }
+            },
+            // 3. 列出個人本週總成績
+            {
+              type: 'button',
+              style: 'secondary',
+              color: '#F8FAFC',
+              height: 'sm',
+              action: {
+                type: 'postback',
+                label: '3. 📊 列出個人本週總成績',
+                data: 'action=show_personal_weekly_summary'
+              }
+            },
+            // 4. 執行使用者該組提醒今日未打卡的人
+            {
+              type: 'button',
+              style: 'secondary',
+              color: '#FEF2F2',
+              height: 'sm',
+              action: {
+                type: 'postback',
+                label: '4. ⏰ 提醒本組今日未打卡的人',
+                data: 'action=remind_group_pending'
+              }
+            },
+            // 5. 丟出目標宣言flex卡片
+            {
+              type: 'button',
+              style: 'secondary',
+              color: '#FFFBEB',
+              height: 'sm',
+              action: {
+                type: 'postback',
+                label: '5. ☀️ 丟出目標宣言卡片',
+                data: 'action=send_goal_card'
+              }
+            },
+            // 6. 執行本週覆盤
+            {
+              type: 'button',
+              style: 'secondary',
+              color: '#F0FDF4',
+              height: 'sm',
+              action: {
+                type: 'postback',
+                label: '6. 🏆 執行本週覆盤',
+                data: 'action=execute_weekly_review'
+              }
+            }
+          ]
+        },
+        footer: {
+          type: 'box',
+          layout: 'vertical',
+          paddingAll: '10px',
+          backgroundColor: '#F8FAFC',
+          contents: [
+            {
+              type: 'text',
+              text: '✨ 點選按鈕直接由機器人代發，聊天室不會出現您的點選文字',
+              size: 'xxs',
+              color: '#94A3B8',
+              align: 'center',
+              wrap: true
+            }
+          ]
+        }
+      }
+    };
+  },
+
+  /**
+   * 📊 建立個人本週總成績 Flex Message 卡片
+   */
+  buildPersonalSummaryFlex: function(member, weekLabel, stats) {
+    const liffId = CONFIG.LINE.LIFF_ID && !CONFIG.LINE.LIFF_ID.startsWith('YOUR_') ? CONFIG.LINE.LIFF_ID : '';
+    const liffUrl = liffId ? `https://liff.line.me/${liffId}?page=leaderboard` : 'https://line.me';
+    const s = stats || {};
+
+    return {
+      type: 'flex',
+      altText: `📊 ${member.name} 的本週戰績總結 (${weekLabel})`,
+      contents: {
+        type: 'bubble',
+        size: 'mega',
+        header: {
+          type: 'box',
+          layout: 'vertical',
+          backgroundColor: '#0F172A',
+          paddingAll: '16px',
+          contents: [
+            {
+              type: 'box',
+              layout: 'horizontal',
+              contents: [
+                { type: 'text', text: `👤 ${member.name} (${member.role || '夥伴'})`, weight: 'bold', size: 'md', color: '#FFFFFF', flex: 1 },
+                { type: 'text', text: `第 ${member.group} 小組`, weight: 'bold', size: 'xs', color: '#38BDF8', align: 'end' }
+              ]
+            },
+            { type: 'text', text: `📅 本週週期：${weekLabel}`, size: 'xxs', color: '#94A3B8', margin: 'xs' }
+          ]
+        },
+        body: {
+          type: 'box',
+          layout: 'vertical',
+          paddingAll: '16px',
+          spacing: 'md',
+          contents: [
+            {
+              type: 'box',
+              layout: 'horizontal',
+              backgroundColor: '#F8FAFC',
+              cornerRadius: '8px',
+              paddingAll: '12px',
+              contents: [
+                {
+                  type: 'box',
+                  layout: 'vertical',
+                  flex: 1,
+                  contents: [
+                    { type: 'text', text: '本週累積 BV', size: 'xxs', color: '#64748B' },
+                    { type: 'text', text: `${s.bv || 0} BV`, weight: 'bold', size: 'lg', color: '#2563EB' }
+                  ]
+                },
+                {
+                  type: 'box',
+                  layout: 'vertical',
+                  flex: 1,
+                  contents: [
+                    { type: 'text', text: '排約/會面總數', size: 'xxs', color: '#64748B' },
+                    { type: 'text', text: `${(s.meetingScheduled || 0) + (s.meetingFirst || 0) + (s.meetingMa || 0)} 次`, weight: 'bold', size: 'lg', color: '#16A34A' }
+                  ]
+                }
+              ]
+            },
+            {
+              type: 'box',
+              layout: 'vertical',
+              spacing: 'sm',
+              contents: [
+                {
+                  type: 'box',
+                  layout: 'horizontal',
+                  contents: [
+                    { type: 'text', text: '• 新增名單：', size: 'xs', color: '#475569', flex: 0 },
+                    { type: 'text', text: `${s.newList || 0} 人`, size: 'xs', weight: 'bold', color: '#0F172A', align: 'end' }
+                  ]
+                },
+                {
+                  type: 'box',
+                  layout: 'horizontal',
+                  contents: [
+                    { type: 'text', text: '• 培養信任 / 跟進：', size: 'xs', color: '#475569', flex: 0 },
+                    { type: 'text', text: `${s.trust || 0} / ${s.follow || 0} 次`, size: 'xs', weight: 'bold', color: '#0F172A', align: 'end' }
+                  ]
+                },
+                {
+                  type: 'box',
+                  layout: 'horizontal',
+                  contents: [
+                    { type: 'text', text: '• 美安會面 / SHOW：', size: 'xs', color: '#475569', flex: 0 },
+                    { type: 'text', text: `${s.meetingMa || 0} / ${s.meetingShow || 0} 次`, size: 'xs', weight: 'bold', color: '#0F172A', align: 'end' }
+                  ]
+                },
+                {
+                  type: 'box',
+                  layout: 'horizontal',
+                  contents: [
+                    { type: 'text', text: '• 新顧客 / 回購客：', size: 'xs', color: '#475569', flex: 0 },
+                    { type: 'text', text: `${s.newCustomer || 0} / ${s.repeatCustomer || 0} 位`, size: 'xs', weight: 'bold', color: '#0F172A', align: 'end' }
+                  ]
+                },
+                {
+                  type: 'box',
+                  layout: 'horizontal',
+                  contents: [
+                    { type: 'text', text: '• 送試用包 / 推薦店主：', size: 'xs', color: '#475569', flex: 0 },
+                    { type: 'text', text: `${s.samples || 0} 包 / ${s.sponsor || 0} 位`, size: 'xs', weight: 'bold', color: '#0F172A', align: 'end' }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        footer: {
+          type: 'box',
+          layout: 'vertical',
+          paddingAll: '12px',
+          backgroundColor: '#F1F5F9',
+          contents: [
+            {
+              type: 'button',
+              style: 'primary',
+              color: '#0F172A',
+              height: 'sm',
+              action: {
+                type: 'uri',
+                label: '📊 開啟團隊完整戰報儀表板',
+                uri: liffUrl
+              }
+            }
+          ]
+        }
+      }
+    };
+  },
+
+  /**
+   * ⏰ 建立小組催繳提醒 Flex 卡片
+   */
+  buildReminderFlexCard: function(groupNum, pendingNames, requesterName) {
+    const liffId = CONFIG.LINE.LIFF_ID && !CONFIG.LINE.LIFF_ID.startsWith('YOUR_') ? CONFIG.LINE.LIFF_ID : '';
+    const checkinUrl = liffId ? `https://liff.line.me/${liffId}?page=checkin` : 'https://line.me';
+    const subTitle = requesterName ? `（由夥伴 ${requesterName} 發起提醒）` : '';
+
+    return {
+      type: 'flex',
+      altText: `⏰ 叮咚！第 ${groupNum} 組今日打卡提醒`,
+      contents: {
+        type: 'bubble',
+        size: 'mega',
+        header: {
+          type: 'box',
+          layout: 'vertical',
+          backgroundColor: '#DC2626',
+          paddingAll: '14px',
+          contents: [
+            {
+              type: 'text',
+              text: `⏰ 第 ${groupNum} 小組今日打卡倒數提醒`,
+              color: '#FFFFFF',
+              weight: 'bold',
+              size: 'sm'
+            },
+            {
+              type: 'text',
+              text: `截止時間 23:00 ${subTitle}`,
+              color: '#FECACA',
+              size: 'xxs',
+              margin: 'xs'
+            }
+          ]
+        },
+        body: {
+          type: 'box',
+          layout: 'vertical',
+          spacing: 'md',
+          paddingAll: '16px',
+          contents: [
+            {
+              type: 'text',
+              text: `🔥 第 ${groupNum} 組夥伴們注意囉～ 目前尚未完成今日打卡：`,
+              size: 'xs',
+              color: '#334155'
+            },
+            {
+              type: 'box',
+              layout: 'vertical',
+              backgroundColor: '#FEF2F2',
+              cornerRadius: '8px',
+              paddingAll: '12px',
+              contents: [
+                {
+                  type: 'text',
+                  text: pendingNames.map(n => `• ${n}`).join('\n'),
+                  size: 'sm',
+                  weight: 'bold',
+                  color: '#B91C1C',
+                  wrap: true
+                }
+              ]
+            },
+            {
+              type: 'text',
+              text: '💪 請點擊下方按鈕打卡，讓我們組達成本日全勤出勤！',
+              size: 'xs',
+              color: '#64748B',
+              wrap: true
+            }
+          ]
+        },
+        footer: {
+          type: 'box',
+          layout: 'vertical',
+          paddingAll: '12px',
+          contents: [
+            {
+              type: 'button',
+              style: 'primary',
+              color: '#DC2626',
+              height: 'sm',
+              action: {
+                type: 'uri',
+                label: '📝 立即前往今日打卡',
+                uri: checkinUrl
+              }
+            }
+          ]
+        }
+      }
+    };
+  },
   // 📱 LINE Rich Menu (圖文選單 API 管理)
   // ==========================================
 
