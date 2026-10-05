@@ -172,10 +172,12 @@ function doPost(e) {
         p.weekStats = SheetService.getMemberCurrentWeekStats(p.name);
         const flexMessage = LineService.buildCheckinFlex(p);
 
-        // 即時推播 Flex 卡片至該小組群與大群組 (若官方帳號有額度則備援)
+        // 即時由機器人自動推播 Flex 卡片至 30 人大群組
         try {
-          LineService.notifyCheckinBothGroups(p);
-        } catch (e) {}
+          LineService.notifyCheckinMainGroup(p);
+        } catch (e) {
+          Logger.log('[推播大群異常] ' + e.toString());
+        }
 
         result = {
           success: true,
@@ -593,11 +595,11 @@ function apiSubmitDaily(p) {
     // 生成精美 Flex Message 卡片供前端個人身分發送
     const flexMessage = LineService.buildCheckinFlex(p);
 
-    // 背景嘗試機器人雙群推播（若官方帳號有額度則備援發送）
+    // 即時由機器人自動推播 Flex 卡片至 30 人大群組
     try {
-      LineService.notifyCheckinBothGroups(p);
+      LineService.notifyCheckinMainGroup(p);
     } catch (e) {
-      Logger.log('[notifyCheckinBothGroups skipped/error] ' + e.toString());
+      Logger.log('[notifyCheckinMainGroup error] ' + e.toString());
     }
 
     return {

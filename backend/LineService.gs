@@ -83,47 +83,27 @@ const LineService = {
   },
 
   /**
-   * 推播個人打卡戰績卡片至小組群與大群
+   * 推播個人打卡戰績卡片至 30 人大群組（依需求：每人打卡只發送至大群組）
    */
-  notifyCheckinBothGroups: function(payload) {
+  notifyCheckinMainGroup: function(payload) {
     const flexMsg = this.buildCheckinFlex(payload);
-    
-    // 確保小組組別正確解析 (例如 1, "1", "第 1 組")
-    let groupNum = payload.group;
-    if (!groupNum && payload.lineUid) {
-      const member = SheetService.getMemberByUid(payload.lineUid);
-      if (member) groupNum = member.group;
-    }
-    if (!groupNum && payload.name) {
-      const all = SheetService.getAllMembers();
-      const member = all.find(m => m.name === payload.name);
-      if (member) groupNum = member.group;
-    }
-
-    if (groupNum) {
-      const match = String(groupNum).match(/\d+/);
-      if (match) groupNum = parseInt(match[0], 10);
-    }
-
-    Logger.log(`[LineService] 開始雙群同步推播: 姓名=${payload.name}, 小組=${groupNum}`);
-
-    // 1. 推播至該小組群
-    const subGroupId = CONFIG.LINE.GROUP_IDS[groupNum] || CONFIG.LINE.GROUP_IDS[String(groupNum)];
-    if (subGroupId && !subGroupId.startsWith('YOUR_')) {
-      const resSub = this.pushMessage(subGroupId, flexMsg);
-      Logger.log(`[LineService] 推播至第 ${groupNum} 小組群 (${subGroupId}): ${resSub ? '成功' : '失敗'}`);
-    } else {
-      Logger.log(`[LineService 提示] 未設定第 ${groupNum} 小組群 ID (CONFIG.LINE.GROUP_IDS[${groupNum}])，略過小組群推播`);
-    }
-
-    // 2. 同步推播至 30 人大群組
     const mainGroupId = CONFIG.LINE.MAIN_GROUP_ID;
+    
+    Logger.log(`[LineService] 打卡推播：姓名=${payload.name}`);
+
     if (mainGroupId && !mainGroupId.startsWith('YOUR_')) {
       const resMain = this.pushMessage(mainGroupId, flexMsg);
-      Logger.log(`[LineService] 推播至 30 人大群組 (${mainGroupId}): ${resMain ? '成功' : '失敗'}`);
+      Logger.log(`[LineService] 已推播至 30 人大群組 (${mainGroupId}): ${resMain ? '成功' : '失敗'}`);
+      return resMain;
     } else {
-      Logger.log(`[LineService 提示] 未設定大群組 ID (CONFIG.LINE.MAIN_GROUP_ID)，略過大群推播`);
+      Logger.log(`[LineService 提示] 未設定大群組 ID (CONFIG.LINE.MAIN_GROUP_ID)，請至 System_Config 工作表設定 LINE_MAIN_GROUP_ID`);
+      return false;
     }
+  },
+
+  // 向下相容
+  notifyCheckinBothGroups: function(payload) {
+    return this.notifyCheckinMainGroup(payload);
   },
 
   /**

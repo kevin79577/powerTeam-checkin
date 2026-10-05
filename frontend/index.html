@@ -515,14 +515,11 @@
         <p id="customModalSub" class="text-xs text-slate-500 leading-relaxed whitespace-pre-line">已同步推播至小組群與大群組</p>
       </div>
       <div id="customModalActions" class="space-y-2 pt-1">
-        <button type="button" id="btnCustomModalShare" onclick="handleShareCardClick(event)" class="hidden w-full py-3 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 active:from-emerald-800 active:to-teal-800 text-white text-sm font-bold rounded-2xl shadow-md transition flex items-center justify-center gap-1.5">
-          <span>📤</span> <span>分享戰績卡片至群組</span>
-        </button>
-        <button type="button" id="btnCustomModalFallback" onclick="executeLineNativeShare(this)" class="hidden w-full py-2.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-semibold rounded-2xl border border-emerald-200 transition flex items-center justify-center gap-1">
-          <span>📲</span> <span>備援發送 (開啟 LINE 群組並貼上)</span>
-        </button>
         <button type="button" id="btnCustomModalClose" class="w-full py-3 bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white text-sm font-bold rounded-2xl shadow transition">
-          確定
+          確定 (完成打卡)
+        </button>
+        <button type="button" id="btnCustomModalCopy" onclick="fallbackCopyShareText(this)" class="w-full py-2.5 bg-slate-100 hover:bg-slate-200 active:bg-slate-300 text-slate-600 text-xs font-semibold rounded-2xl transition flex items-center justify-center gap-1">
+          <span>📋</span> <span>複製文字戰報 (備份留存)</span>
         </button>
       </div>
     </div>
@@ -899,12 +896,10 @@
       const iconBox = document.getElementById('customModalIconBox');
       const titleEl = document.getElementById('customModalTitle');
       const subEl = document.getElementById('customModalSub');
-      const shareBtn = document.getElementById('btnCustomModalShare');
-      const fallbackBtn = document.getElementById('btnCustomModalFallback');
+      const copyBtn = document.getElementById('btnCustomModalCopy');
       const closeBtn = document.getElementById('btnCustomModalClose');
 
-      if (shareBtn) shareBtn.classList.add('hidden');
-      if (fallbackBtn) fallbackBtn.classList.add('hidden');
+      if (copyBtn) copyBtn.classList.add('hidden');
 
       if (titleEl) titleEl.textContent = title;
       if (subEl) {
@@ -998,12 +993,13 @@
       const iconBox = document.getElementById('customModalIconBox');
       const titleEl = document.getElementById('customModalTitle');
       const subEl = document.getElementById('customModalSub');
-      const shareBtn = document.getElementById('btnCustomModalShare');
       const closeBtn = document.getElementById('btnCustomModalClose');
+      const copyBtn = document.getElementById('btnCustomModalCopy');
 
-      if (titleEl) titleEl.textContent = '🎉 今日打卡成功！';
+      const isLate = !!(payload && payload.isLate);
+      if (titleEl) titleEl.textContent = isLate ? '⏳ 補打卡成功！' : '🎉 今日打卡成功！';
       if (subEl) {
-        subEl.textContent = '資料已成功儲存至試算表。\n點擊下方按鈕將戰績卡片分享到群組！';
+        subEl.textContent = '戰績卡片已由機器人自動推播至大群組！💪\n資料已同步更新至試算表。';
         subEl.style.display = 'block';
       }
       if (iconEl) iconEl.textContent = '✓';
@@ -1011,23 +1007,14 @@
         iconBox.className = 'w-16 h-16 bg-emerald-100 text-emerald-600 rounded-full flex items-center justify-center mx-auto text-3xl font-bold shadow-inner';
       }
 
-      // 啟用主動作分享按鈕與備援分享按鈕
-      if (shareBtn) {
-        shareBtn.classList.remove('hidden');
-        shareBtn.disabled = false;
-        shareBtn.className = 'w-full py-3 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 active:from-emerald-800 active:to-teal-800 text-white text-sm font-bold rounded-2xl shadow-md transition flex items-center justify-center gap-1.5 cursor-pointer';
-        shareBtn.innerHTML = '<span>📤</span> <span>分享戰績卡片至群組</span>';
-      }
-
-      const fallbackBtn = document.getElementById('btnCustomModalFallback');
-      if (fallbackBtn) {
-        fallbackBtn.classList.remove('hidden');
-      }
-
-      // 關閉按鈕改為次要按鈕
       if (closeBtn) {
-        closeBtn.className = 'w-full py-2.5 bg-slate-100 hover:bg-slate-200 active:bg-slate-300 text-slate-600 text-xs font-semibold rounded-2xl transition';
-        closeBtn.textContent = '關閉視窗 (不分享)';
+        closeBtn.className = 'w-full py-3 bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white text-sm font-bold rounded-2xl shadow transition';
+        closeBtn.textContent = '確定 (完成打卡)';
+      }
+
+      if (copyBtn) {
+        copyBtn.classList.remove('hidden');
+        copyBtn.innerHTML = '<span>📋</span> <span>複製文字戰報 (備份留存)</span>';
       }
 
       customModalCallback = () => {
