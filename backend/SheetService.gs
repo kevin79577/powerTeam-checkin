@@ -36,10 +36,10 @@ const SheetService = {
       const headers = [
         '記錄時間', '打卡日期', '打卡狀態', 'LINE使用者ID', '姓名', '小組',
         'FB貼文限動', '陌生留言互動數', '新增名單數', '新增名單人名',
-        '培養信任數', '跟進數', '重點跟進名單',
+        '潛在人選', '顧客', '跟進名單',
         '排定會面數', '一訪數', '美安會面數', '展示計劃數(SHOW)', '排約細節備註',
         '送試用包數', 'BV業績', '賣票張數', '新增顧客數', '顧客回購數', '現金獲利', '推薦店主數',
-        '培養信任名單'
+        '潛在名單', '一訪名單', '美安會面名單', '讀目標聲明', '聽錄音檔15分'
       ];
       sheet.getRange(1, 1, 1, headers.length).setValues([headers]);
       sheet.getRange(1, 1, 1, headers.length).setBackground('#34495E').setFontColor('#FFFFFF').setFontWeight('bold');
@@ -120,22 +120,56 @@ const SheetService = {
    * 根據姓名與 LINE UID 綁定身分
    */
   bindMember: function(name, lineUid) {
+    if (!lineUid) {
+      return {
+        success: false,
+        message: '綁定失敗：缺少識別碼，請重試'
+      };
+    }
+
     const sheet = this.getSheet(CONFIG.SHEETS.MEMBERS);
     const data = sheet.getDataRange().getValues();
 
+    // 1. 先確認該姓名是否存在，以及是否已被其他人綁定
+    let targetRowIndex = -1;
     for (let i = 1; i < data.length; i++) {
       if (String(data[i][1]).trim() === name.trim()) {
-        sheet.getRange(i + 1, 1).setValue(lineUid); // 填入 LINE UID
-        sheet.getRange(i + 1, 5).setValue(new Date()); // 填入綁定時間
-        return {
-          success: true,
-          name: name,
-          group: Number(data[i][2]),
-          role: String(data[i][3])
-        };
+        targetRowIndex = i + 1;
+        const existingUid = String(data[i][0] || '').trim();
+        // 若該夥伴列已有 UID，且不是目前請求的 UID，則防止冒名覆蓋
+        if (existingUid !== '' && existingUid !== lineUid.trim()) {
+          return {
+            success: false,
+            message: '該夥伴姓名已被其他帳號綁定，若有疑問請聯繫組長'
+          };
+        }
+        break;
       }
     }
-    return { success: false, message: '找不到此姓名，請聯繫組長確認名冊' };
+
+    if (targetRowIndex === -1) {
+      return { success: false, message: '找不到此姓名，請聯繫組長確認名冊' };
+    }
+
+    // 2. 清除該 lineUid 在名冊其他列可能殘留的舊記錄（確保 1 個 UID 僅對應 1 個夥伴）
+    for (let i = 1; i < data.length; i++) {
+      if (String(data[i][0]).trim() === lineUid.trim() && (i + 1) !== targetRowIndex) {
+        sheet.getRange(i + 1, 1).setValue('');
+        sheet.getRange(i + 1, 5).setValue('');
+      }
+    }
+
+    // 3. 填入新的綁定資訊
+    sheet.getRange(targetRowIndex, 1).setValue(lineUid); // 填入 LINE UID
+    sheet.getRange(targetRowIndex, 5).setValue(new Date()); // 填入綁定時間
+
+    const row = targetRowIndex - 1;
+    return {
+      success: true,
+      name: name,
+      group: Number(data[row][2]),
+      role: String(data[row][3])
+    };
   },
 
   /**
@@ -172,8 +206,37 @@ const SheetService = {
       Number(payload.repeatCustomer || 0),
       Number(payload.cashProfit || 0),
       Number(payload.sponsor || 0),
-      payload.trustBuildingNames || ''
+      payload.trustBuildingNames || '',
+      payload.meetingFirstNames || '',
+      payload.meetingMaNames || '',
+      payload.readGoal ? 1 : 0,
+      payload.listenAudio ? 1 : 0
     ];
+
+    // 自動擴充工作表欄位防呆：確保工作表總欄數 >= rowData.length (30 欄)
+    const maxCols = sheet.getMaxColumns();
+    if (maxCols < rowData.length) {
+      sheet.insertColumnsAfter(maxCols, rowData.length - maxCols);
+    }
+
+    // 自動更新/補齊第 1 列表頭 (確保潛在人選、顧客、跟進名單、潛在名單、一訪名單、美安會面名單、讀目標聲明、聽錄音檔15分等名稱完全同步)
+    try {
+      const dailyHeaders = [
+        '記錄時間', '打卡日期', '打卡狀態', 'LINE使用者ID', '姓名', '小組',
+        'FB貼文限動', '陌生留言互動數', '新增名單數', '新增名單人名',
+        '潛在人選', '顧客', '跟進名單',
+        '排定會面數', '一訪數', '美安會面數', '展示計劃數(SHOW)', '排約細節備註',
+        '送試用包數', 'BV業績', '賣票張數', '新增顧客數', '顧客回購數', '現金獲利', '推薦店主數',
+        '潛在名單', '一訪名單', '美安會面名單', '讀目標聲明', '聽錄音檔15分'
+      ];
+      const headerValues = sheet.getRange(1, 1, 1, dailyHeaders.length).getValues()[0];
+      if (headerValues.length < 30 || headerValues[10] !== '潛在人選' || headerValues[11] !== '顧客' || headerValues[12] !== '跟進名單' || headerValues[25] !== '潛在名單' || headerValues[26] !== '一訪名單' || headerValues[27] !== '美安會面名單' || headerValues[28] !== '讀目標聲明' || headerValues[29] !== '聽錄音檔15分') {
+        sheet.getRange(1, 1, 1, dailyHeaders.length).setValues([dailyHeaders]);
+        sheet.getRange(1, 1, 1, dailyHeaders.length).setBackground('#34495E').setFontColor('#FFFFFF').setFontWeight('bold');
+      }
+    } catch (e) {
+      Logger.log('[saveDailyLog] 同步表頭防呆略過: ' + e.toString());
+    }
 
     // 檢查是否有同日同人的紀錄 (若有則覆蓋更新，避免重複計算)
     let targetRow = -1;
@@ -219,8 +282,8 @@ const SheetService = {
       if (dateStr >= startDateStr && dateStr <= endDateStr) {
         matched.push({
           timestamp: data[i][0],
-          date: data[i][1],
-          isLate: data[i][2],
+          date: dateStr,
+          isLate: String(data[i][2] || '').includes('補打卡'),
           lineUid: data[i][3],
           name: data[i][4],
           group: data[i][5],
@@ -243,7 +306,11 @@ const SheetService = {
           repeatCustomer: Number(data[i][22] || 0),
           cashProfit: Number(data[i][23] || 0),
           sponsor: Number(data[i][24] || 0),
-          trustBuildingNames: String(data[i][25] || '')
+          trustBuildingNames: String(data[i][25] || ''),
+          meetingFirstNames: String(data[i][26] || ''),
+          meetingMaNames: String(data[i][27] || ''),
+          readGoal: Number(data[i][28] || 0),
+          listenAudio: Number(data[i][29] || 0)
         });
       }
     }
@@ -251,16 +318,18 @@ const SheetService = {
   },
 
   /**
-   * 取得某成員當週（週六～週五）的所有打卡累計總數
+   * 取得某成員當週（或指定週區間）的所有打卡累計總數
    */
-  getMemberCurrentWeekStats: function(memberName) {
+  getMemberCurrentWeekStats: function(memberName, targetWeekRange) {
     if (!memberName) return null;
-    const weekRange = this.getCurrentWeekRange();
+    const weekRange = targetWeekRange || this.getCurrentWeekRange();
     const logs = this.getLogsInRange(weekRange.startStr, weekRange.endStr)
       .filter(l => l.name === memberName);
 
     return {
       weekLabel: weekRange.weekLabel,
+      readGoal: logs.reduce((acc, c) => acc + (c.readGoal ? 1 : 0), 0),
+      listenAudio: logs.reduce((acc, c) => acc + (c.listenAudio ? 1 : 0), 0),
       newListCount: logs.reduce((acc, c) => acc + (c.newListCount || 0), 0),
       trustBuilding: logs.reduce((acc, c) => acc + (c.trustBuilding || 0), 0),
       followUp: logs.reduce((acc, c) => acc + (c.followUp || 0), 0),
@@ -300,6 +369,15 @@ const SheetService = {
       endStr: endStr,
       weekLabel: weekLabel
     };
+  },
+
+  /**
+   * 取得上一美安週（剛結束的週：上週六～本週五/昨天）的起訖日期與週標籤
+   */
+  getPreviousWeekRange: function(refDate) {
+    const curWeek = this.getCurrentWeekRange(refDate);
+    const prevSat = new Date(curWeek.satDate.getTime() - 7 * 24 * 60 * 60 * 1000);
+    return this.getCurrentWeekRange(prevSat);
   },
 
   /**
@@ -516,16 +594,28 @@ const SheetService = {
       periodLabel = `${year}.Q4 季度總戰報 (${startDateStr}～${endDateStr})`;
     } else {
       // 預設為 'week'
-      if (param && param !== 'current') {
+      const paramStr = (typeof param === 'string') ? param.trim() : '';
+      if (paramStr === 'previous' || paramStr === 'last') {
+        const prevWeek = this.getPreviousWeekRange(now);
+        startDateStr = prevWeek.startStr;
+        endDateStr = prevWeek.endStr;
         const q4Weeks = this.getQ4WeeksList(now.getFullYear());
-        const matchedWeek = q4Weeks.find(w => w.weekLabel === param);
+        const matchedWeek = q4Weeks.find(w => w.weekLabel === prevWeek.weekLabel);
+        if (matchedWeek) {
+          periodLabel = `第 ${matchedWeek.weekNum} 週戰報 (${matchedWeek.weekLabel})`;
+        } else {
+          periodLabel = `上週戰報 (${prevWeek.weekLabel})`;
+        }
+      } else if (paramStr && paramStr !== 'current') {
+        const q4Weeks = this.getQ4WeeksList(now.getFullYear());
+        const matchedWeek = q4Weeks.find(w => w.weekLabel === paramStr);
         if (matchedWeek) {
           startDateStr = matchedWeek.startStr;
           endDateStr = matchedWeek.endStr;
           periodLabel = `第 ${matchedWeek.weekNum} 週戰報 (${matchedWeek.weekLabel})`;
         } else {
-          periodLabel = `戰報 (${param})`;
-          const parts = param.split('～');
+          periodLabel = `戰報 (${paramStr})`;
+          const parts = paramStr.split('～');
           if (parts.length === 2) {
             const currentYear = now.getFullYear();
             const p0 = parts[0].trim().split('/');
@@ -576,7 +666,9 @@ const SheetService = {
         followUpNames: [],
         meetingScheduled: 0,
         meetingFirst: 0,
+        meetingFirstNames: [],
         meetingMa: 0,
+        meetingMaNames: [],
         meetingShow: 0,
         meetingNotes: [],
         samples: 0,
@@ -585,7 +677,9 @@ const SheetService = {
         newCustomer: 0,
         repeatCustomer: 0,
         cashProfit: 0,
-        sponsor: 0
+        sponsor: 0,
+        readGoalDays: 0,
+        listenAudioDays: 0
       };
     });
 
@@ -595,6 +689,8 @@ const SheetService = {
         const dateStr = Utilities.formatDate(new Date(l.date), timeZone, 'yyyy-MM-dd');
         m.checkinDates.add(dateStr);
         if (l.fbPost) m.fbPostDays += 1;
+        if (l.readGoal) m.readGoalDays += 1;
+        if (l.listenAudio) m.listenAudioDays += 1;
         m.strangerChat += l.strangerChat;
         m.newListCount += l.newListCount;
         if (l.newListNames && !m.newListNames.includes(l.newListNames)) m.newListNames.push(l.newListNames);
@@ -603,7 +699,9 @@ const SheetService = {
         if (l.followUpNames && !m.followUpNames.includes(l.followUpNames)) m.followUpNames.push(l.followUpNames);
         m.meetingScheduled += l.meetingScheduled;
         m.meetingFirst += l.meetingFirst;
+        if (l.meetingFirstNames && !m.meetingFirstNames.includes(l.meetingFirstNames)) m.meetingFirstNames.push(l.meetingFirstNames);
         m.meetingMa += l.meetingMa;
+        if (l.meetingMaNames && !m.meetingMaNames.includes(l.meetingMaNames)) m.meetingMaNames.push(l.meetingMaNames);
         m.meetingShow += l.meetingShow;
         if (l.meetingNotes && !m.meetingNotes.includes(l.meetingNotes)) m.meetingNotes.push(l.meetingNotes);
         m.samples += l.samples;
@@ -627,10 +725,14 @@ const SheetService = {
         meetings: {
           scheduled: m.meetingScheduled,
           first: m.meetingFirst,
+          firstNames: m.meetingFirstNames.join('、'),
           ma: m.meetingMa,
+          maNames: m.meetingMaNames.join('、'),
           show: m.meetingShow,
           notes: m.meetingNotes.join('、')
         },
+        meetingFirstNames: m.meetingFirstNames.join('、'),
+        meetingMaNames: m.meetingMaNames.join('、'),
         bv: m.bv,
         sponsor: m.sponsor,
         newListCount: m.newListCount,
@@ -644,22 +746,81 @@ const SheetService = {
         repeatCustomer: m.repeatCustomer,
         cashProfit: m.cashProfit,
         fbPostDays: m.fbPostDays,
-        strangerChat: m.strangerChat
+        strangerChat: m.strangerChat,
+        readGoal: m.readGoalDays,
+        listenAudio: m.listenAudioDays
       };
     });
 
-    // 5. 團隊總體 KPI
-    const totalBv = membersResult.reduce((sum, m) => sum + m.bv, 0);
+    // 5. 團隊總體 KPI (對齊需求：購買人數、零售利潤、BV、賣票數、展示計劃、招募人數)
+    const totalBuyers = membersResult.reduce((sum, m) => sum + ((m.newCustomer || 0) + (m.repeatCustomer || 0)), 0);
+    const totalRetailProfit = membersResult.reduce((sum, m) => sum + (m.cashProfit || 0), 0);
+    const totalBv = membersResult.reduce((sum, m) => sum + (m.bv || 0), 0);
+    const totalTickets = membersResult.reduce((sum, m) => sum + (m.tickets || 0), 0);
+    const totalShows = membersResult.reduce((sum, m) => sum + (m.meetings.show || 0), 0);
+    const totalSponsors = membersResult.reduce((sum, m) => sum + (m.sponsor || 0), 0);
     const totalMeetings = membersResult.reduce((sum, m) => sum + m.totalMeetings, 0);
     const totalNewList = membersResult.reduce((sum, m) => sum + m.newListCount, 0);
     const activeMembers = membersResult.filter(m => m.checkinDays > 0).length;
     const totalMembers = membersResult.length;
     const checkinRate = totalMembers > 0 ? Math.round((activeMembers / totalMembers) * 100) : 0;
 
-    // 6. 榮譽風雲榜 (TOP 3)
+    // 6. 本期風雲榜 (TOP 3：BV王、零售王、賣票王、招募王)
     const topBv = [...membersResult].filter(m => m.bv > 0).sort((a, b) => b.bv - a.bv).slice(0, 3);
+    const topRetail = [...membersResult].filter(m => (m.newCustomer + m.repeatCustomer) > 0)
+      .sort((a, b) => ((b.newCustomer + b.repeatCustomer) - (a.newCustomer + a.repeatCustomer)) || (b.cashProfit - a.cashProfit))
+      .slice(0, 3);
+    const topTickets = [...membersResult].filter(m => m.tickets > 0).sort((a, b) => b.tickets - a.tickets).slice(0, 3);
+    const topSponsors = [...membersResult].filter(m => m.sponsor > 0).sort((a, b) => b.sponsor - a.sponsor).slice(0, 3);
     const topMeetings = [...membersResult].filter(m => m.totalMeetings > 0).sort((a, b) => b.totalMeetings - a.totalMeetings).slice(0, 3);
     const topNewList = [...membersResult].filter(m => m.newListCount > 0).sort((a, b) => b.newListCount - a.newListCount).slice(0, 3);
+
+    // 7. 本季榮譽風雲榜 (全季累計：BV王、零售王、賣票王、招募王)
+    let quarterRankings = null;
+    try {
+      const q4Weeks = this.getQ4WeeksList(now.getFullYear());
+      const q4Start = q4Weeks[0].startStr;
+      const q4End = q4Weeks[q4Weeks.length - 1].endStr;
+      const qLogs = (period === 'quarter') ? logs : this.getLogsInRange(q4Start, q4End);
+
+      const qMemberMap = {};
+      filteredMembers.forEach(m => {
+        qMemberMap[m.name] = {
+          name: m.name,
+          group: m.group,
+          bv: 0,
+          buyers: 0,
+          profit: 0,
+          tickets: 0,
+          sponsor: 0
+        };
+      });
+
+      qLogs.forEach(l => {
+        if (qMemberMap[l.name]) {
+          const qm = qMemberMap[l.name];
+          qm.bv += (Number(l.bv) || 0);
+          qm.buyers += (Number(l.newCustomer) || 0) + (Number(l.repeatCustomer) || 0);
+          qm.profit += (Number(l.cashProfit) || 0);
+          qm.tickets += (Number(l.tickets) || 0);
+          qm.sponsor += (Number(l.sponsor) || 0);
+        }
+      });
+
+      const qMembers = Object.values(qMemberMap);
+      quarterRankings = {
+        topBv: [...qMembers].filter(m => m.bv > 0).sort((a, b) => b.bv - a.bv).slice(0, 3)
+          .map(m => ({ name: m.name, group: m.group, value: m.bv, sub: `${m.bv.toLocaleString()} BV` })),
+        topRetail: [...qMembers].filter(m => m.buyers > 0).sort((a, b) => (b.buyers - a.buyers) || (b.profit - a.profit)).slice(0, 3)
+          .map(m => ({ name: m.name, group: m.group, value: m.buyers, sub: `${m.buyers} 位顧客` })),
+        topTickets: [...qMembers].filter(m => m.tickets > 0).sort((a, b) => b.tickets - a.tickets).slice(0, 3)
+          .map(m => ({ name: m.name, group: m.group, value: m.tickets, sub: `${m.tickets} 張票` })),
+        topSponsors: [...qMembers].filter(m => m.sponsor > 0).sort((a, b) => b.sponsor - a.sponsor).slice(0, 3)
+          .map(m => ({ name: m.name, group: m.group, value: m.sponsor, sub: `${m.sponsor} 位夥伴` }))
+      };
+    } catch (e) {
+      Logger.log('[getTeamPerformanceData] 計算 quarterRankings 異常: ' + e.toString());
+    }
 
     return {
       success: true,
@@ -671,6 +832,11 @@ const SheetService = {
       availableWeeks: this.getAvailableWeeks(),
       teamSummary: {
         totalBv: totalBv,
+        totalBuyers: totalBuyers,
+        totalRetailProfit: totalRetailProfit,
+        totalTickets: totalTickets,
+        totalShows: totalShows,
+        totalSponsors: totalSponsors,
         totalMeetings: totalMeetings,
         totalNewList: totalNewList,
         activeMembers: activeMembers,
@@ -678,10 +844,14 @@ const SheetService = {
         checkinRate: `${checkinRate}%`
       },
       rankings: {
-        topBv: topBv.map(m => ({ name: m.name, group: m.group, value: m.bv })),
-        topMeetings: topMeetings.map(m => ({ name: m.name, group: m.group, value: m.totalMeetings })),
-        topNewList: topNewList.map(m => ({ name: m.name, group: m.group, value: m.newListCount }))
+        topBv: topBv.map(m => ({ name: m.name, group: m.group, value: m.bv, sub: `${m.bv.toLocaleString()} BV` })),
+        topRetail: topRetail.map(m => ({ name: m.name, group: m.group, value: (m.newCustomer + m.repeatCustomer), sub: `${m.newCustomer + m.repeatCustomer} 位顧客` })),
+        topTickets: topTickets.map(m => ({ name: m.name, group: m.group, value: m.tickets, sub: `${m.tickets} 張票` })),
+        topSponsors: topSponsors.map(m => ({ name: m.name, group: m.group, value: m.sponsor, sub: `${m.sponsor} 位夥伴` })),
+        topMeetings: topMeetings.map(m => ({ name: m.name, group: m.group, value: m.totalMeetings, sub: `${m.totalMeetings} 場會面` })),
+        topNewList: topNewList.map(m => ({ name: m.name, group: m.group, value: m.newListCount, sub: `${m.newListCount} 位名單` }))
       },
+      quarterRankings: quarterRankings,
       members: membersResult
     };
   },

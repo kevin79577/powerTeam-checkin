@@ -17,11 +17,23 @@ function doGet(e) {
       const lineUid = params.lineUid || '';
       const allMembers = SheetService.getAllMembers();
       const currentMember = SheetService.getMemberByUid(lineUid);
+      const weekStats = currentMember ? SheetService.getMemberCurrentWeekStats(currentMember.name) : null;
+      let todayLog = null;
+      if (currentMember) {
+        const timeZone = Session.getScriptTimeZone();
+        const targetDate = params.date || Utilities.formatDate(new Date(), timeZone, 'yyyy-MM-dd');
+        const todayLogs = SheetService.getLogsInRange(targetDate, targetDate).filter(l => l.name === currentMember.name);
+        if (todayLogs.length > 0) {
+          todayLog = todayLogs[todayLogs.length - 1];
+        }
+      }
 
       result = {
         success: true,
         isBound: !!currentMember,
         currentMember: currentMember,
+        weekStats: weekStats,
+        todayLog: todayLog,
         memberList: allMembers.filter(m => Number(m.group) > 0).map(m => ({
           name: m.name,
           group: m.group,
@@ -29,6 +41,30 @@ function doGet(e) {
           isBound: !!m.lineUid
         }))
       };
+    } else if (action === 'getDateLog') {
+      // 依指定日期讀取該夥伴的打卡紀錄（切換日期時自動導入或清空）
+      const lineUid = params.lineUid || '';
+      const reqName = params.name || '';
+      const timeZone = Session.getScriptTimeZone();
+      const dateStr = params.date || Utilities.formatDate(new Date(), timeZone, 'yyyy-MM-dd');
+
+      let memberName = reqName;
+      if (!memberName && lineUid) {
+        const member = SheetService.getMemberByUid(lineUid);
+        if (member) memberName = member.name;
+      }
+
+      if (!memberName) {
+        result = { success: false, message: '尚未綁定身分', date: dateStr, log: null };
+      } else {
+        const dateLogs = SheetService.getLogsInRange(dateStr, dateStr).filter(l => l.name === memberName);
+        const dateLog = dateLogs.length > 0 ? dateLogs[dateLogs.length - 1] : null;
+        result = {
+          success: true,
+          date: dateStr,
+          log: dateLog
+        };
+      }
     } else if (action === 'getPersonalSummary') {
       // 夥伴點擊按鈕一鍵取得個人本週總結
       const lineUid = params.lineUid || '';
@@ -133,11 +169,18 @@ function doPost(e) {
 
     // 2. LIFF 身分綁定 Action
     if (postData.action === 'bind') {
-      const { name, lineUid } = postData;
+      const { name, lineUid, date } = postData;
       if (!name || !lineUid) {
         result = { success: false, message: '缺少姓名或 LINE UID' };
       } else {
         result = SheetService.bindMember(name, lineUid);
+        if (result.success) {
+          result.weekStats = SheetService.getMemberCurrentWeekStats(name);
+          const timeZone = Session.getScriptTimeZone();
+          const targetDate = date || Utilities.formatDate(new Date(), timeZone, 'yyyy-MM-dd');
+          const dateLogs = SheetService.getLogsInRange(targetDate, targetDate).filter(l => l.name === name);
+          result.todayLog = dateLogs.length > 0 ? dateLogs[dateLogs.length - 1] : null;
+        }
       }
     }
     // 3. LIFF 每日打卡提交 Action
@@ -172,12 +215,7 @@ function doPost(e) {
         p.weekStats = SheetService.getMemberCurrentWeekStats(p.name);
         const flexMessage = LineService.buildCheckinFlex(p);
 
-        // 即時由機器人自動推播 Flex 卡片至 30 人大群組
-        try {
-          LineService.notifyCheckinMainGroup(p);
-        } catch (e) {
-          Logger.log('[推播大群異常] ' + e.toString());
-        }
+        // 依需求：已取消打卡後主動 push 到所有群組的功能 (保持 0 額度消耗)
 
         result = {
           success: true,
@@ -211,9 +249,10 @@ function handleLineWebhook(events) {
     if (event.type === 'postback') {
       const data = event.postback ? event.postback.data : '';
       const replyToken = event.replyToken;
-      const userId = (event.source && event.source.userId) ? event.source.userId : '';
+      const source = event.source || {};
+      const userId = source.userId || '';
       Logger.log(`[Webhook Postback] data=${data}, userId=${userId}`);
-      handlePostbackAction(data, replyToken, userId);
+      handlePostbackAction(data, replyToken, userId, source);
       return;
     }
 
@@ -246,9 +285,8 @@ function handleLineWebhook(events) {
         return;
       }
 
-      // 2. 指令：輸入 /quota、/額度、額度、查額度，Bot 立即回覆本月推播剩餘量
-      const quotaTriggers = ['quota', '額度', '查額度', '點數', '剩餘額度'];
-      if (quotaTriggers.some(kw => userText.includes(kw))) {
+      // 2. 指令：只有輸入 /額度，Bot 才回覆本月推播剩餘量（唯一指令）
+      if (rawText === '/額度' || rawText === '／額度') {
         const q = LineService.getQuotaInfo();
         let quotaMsg = '';
         if (q.success) {
@@ -264,22 +302,56 @@ function handleLineWebhook(events) {
         return;
       }
 
-      // 3. 核心：使用者 Tag 機器人、輸入「選單/menu/功能」或 在一對一聊天室輸入任意文字
-      // 機器人立即彈出 6 大功能行動按鈕選單 (點選不產生文字)
-      const menuTriggers = ['選單', 'menu', '功能', 'help', '指令', '小幫手', '打卡', '戰報', '戰隊'];
-      const isMenuMatch = menuTriggers.some(kw => userText.includes(kw));
-      // 若為 1 對 1 私聊，任何訊息皆觸發選單；若在群組，則需 Tag 機器人或符合關鍵字
-      const shouldTriggerMenu = isMentioned || isMenuMatch || (!isGroup);
-
-      if (shouldTriggerMenu) {
+      // 3. 指令：輸入 /打卡，Bot 回覆「今日打卡」選單（單一按鈕）
+      if (userText === '/打卡' || rawText === '／打卡' || userText === '打卡') {
         let senderName = '';
         if (userId) {
           const m = SheetService.getMemberByUid(userId);
           if (m) senderName = m.name;
         }
-        const menuFlex = LineService.buildTagMenuFlex(senderName);
-        const res = LineService.replyMessage(replyToken, menuFlex);
-        Logger.log(`[Webhook 彈出選單結果]: ${res ? '成功 ✅' : '失敗 ❌'}`);
+        const checkinMenuFlex = LineService.buildTodayCheckinMenuFlex(senderName);
+        const res = LineService.replyMessage(replyToken, checkinMenuFlex);
+        Logger.log(`[/打卡 彈出選單結果]: ${res ? '成功 ✅' : '失敗 ❌'}`);
+        return;
+      }
+
+      // 3-2. 指令：輸入 /本週打卡，Bot 回覆「本週打卡」選單（單一按鈕）
+      if (rawText === '/本週打卡' || rawText === '／本週打卡') {
+        let senderName = '';
+        if (userId) {
+          const m = SheetService.getMemberByUid(userId);
+          if (m) senderName = m.name;
+        }
+        const weeklyMenuFlex = LineService.buildWeeklyCheckinMenuFlex(senderName);
+        const res = LineService.replyMessage(replyToken, weeklyMenuFlex);
+        Logger.log(`[/本週打卡 彈出選單結果]: ${res ? '成功 ✅' : '失敗 ❌'}`);
+        return;
+      }
+
+      // 4. 指令：輸入 /提醒打卡，Bot 回覆「提醒打卡」選單（單一按鈕）
+      if (userText === '/提醒打卡' || rawText === '／提醒打卡' || userText === '提醒打卡') {
+        let senderName = '';
+        if (userId) {
+          const m = SheetService.getMemberByUid(userId);
+          if (m) senderName = m.name;
+        }
+        const reminderMenuFlex = LineService.buildReminderMenuFlex(senderName);
+        const res = LineService.replyMessage(replyToken, reminderMenuFlex);
+        Logger.log(`[/提醒打卡 彈出選單結果]: ${res ? '成功 ✅' : '失敗 ❌'}`);
+        return;
+      }
+
+      // 5. 指令：只有輸入 /週覆盤 或 /週復盤，Bot 才回覆「週覆盤」選單（單一按鈕）
+      const isWeeklyReviewCmd = (rawText === '/週覆盤' || rawText === '／週覆盤' || rawText === '/週復盤' || rawText === '／週復盤');
+      if (isWeeklyReviewCmd) {
+        let senderName = '';
+        if (userId) {
+          const m = SheetService.getMemberByUid(userId);
+          if (m) senderName = m.name;
+        }
+        const reviewMenuFlex = LineService.buildWeeklyReviewMenuFlex(senderName);
+        const res = LineService.replyMessage(replyToken, reviewMenuFlex);
+        Logger.log(`[/週覆盤 彈出選單結果]: ${res ? '成功 ✅' : '失敗 ❌'}`);
         return;
       }
     }
@@ -289,7 +361,7 @@ function handleLineWebhook(events) {
 /**
  * ⚡ 處理 Postback 行動指令（使用者點擊按鈕，完全不產生聊天室文字）
  */
-function handlePostbackAction(data, replyToken, userId) {
+function handlePostbackAction(data, replyToken, userId, source) {
   if (!data) return;
 
   const params = {};
@@ -301,32 +373,123 @@ function handlePostbackAction(data, replyToken, userId) {
   const action = params.action;
   const timeZone = Session.getScriptTimeZone();
   const todayStr = Utilities.formatDate(new Date(), timeZone, 'yyyy-MM-dd');
+  const groupId = (source && source.groupId) ? source.groupId : '';
 
   // 1. 🔥 丟出個人今日打卡 Flex 卡片
   if (action === 'send_today_checkin_card') {
     const member = SheetService.getMemberByUid(userId);
+    const liffId = CONFIG.LINE.LIFF_ID && !CONFIG.LINE.LIFF_ID.startsWith('YOUR_') ? CONFIG.LINE.LIFF_ID : '2011770495-NCS3BRFa';
+    const checkinUrl = `https://liff.line.me/${liffId}?page=checkin`;
+
     if (!member) {
+      const displayName = LineService.getUserDisplayName(userId, groupId);
+      const nameTag = displayName ? `【${displayName}】` : '';
       LineService.replyMessage(replyToken, [{
         type: 'text',
-        text: '⚠️ 您尚未完成身分綁定！\n請先於選單中點選【1. 進入個人今日打卡頁面】完成初次綁定與打卡！💪'
+        text: `⚠️ ${nameTag}您尚未完成身分綁定！\n請先點擊下方連結進行身分綁定與打卡：\n👉 ${checkinUrl}`
       }]);
       return;
     }
 
     const todayLogs = SheetService.getLogsInRange(todayStr, todayStr);
-    const myLog = todayLogs.find(l => l.name === member.name);
+    const myLogs = todayLogs.filter(l => l.name === member.name);
 
-    if (!myLog) {
+    if (!myLogs || myLogs.length === 0) {
       LineService.replyMessage(replyToken, [{
         type: 'text',
-        text: `【${member.name}】您今天 (${todayStr}) 尚未完成行動打卡喔！\n請點選上方【1. 進入個人今日打卡頁面】填寫今日戰績！🎯`
+        text: `【${member.name}】您今天 (${todayStr}) 尚未完成行動打卡喔！\n請點擊下方連結立即打卡，打完後就能隨時送出卡片囉！🎯\n👉 ${checkinUrl}`
       }]);
       return;
     }
 
+    const myLog = myLogs[myLogs.length - 1];
     myLog.weekStats = SheetService.getMemberCurrentWeekStats(member.name);
     const checkinFlex = LineService.buildCheckinFlex(myLog);
     LineService.replyMessage(replyToken, checkinFlex);
+    return;
+  }
+
+  // 1-2. 📊 丟出個人本週打卡 Flex 卡片
+  if (action === 'send_weekly_checkin_card') {
+    const member = SheetService.getMemberByUid(userId);
+    const liffId = CONFIG.LINE.LIFF_ID && !CONFIG.LINE.LIFF_ID.startsWith('YOUR_') ? CONFIG.LINE.LIFF_ID : '2011770495-NCS3BRFa';
+    const checkinUrl = `https://liff.line.me/${liffId}?page=checkin`;
+
+    if (!member) {
+      const displayName = LineService.getUserDisplayName(userId, groupId);
+      const nameTag = displayName ? `【${displayName}】` : '';
+      LineService.replyMessage(replyToken, [{
+        type: 'text',
+        text: `⚠️ ${nameTag}您尚未完成身分綁定！\n請先點擊下方連結進行身分綁定與打卡：\n👉 ${checkinUrl}`
+      }]);
+      return;
+    }
+
+    const now = new Date();
+    const dayOfWeek = now.getDay(); // 0: 週日, 1~5: 週一~週五, 6: 週六
+    const isWeekend = (dayOfWeek === 6 || dayOfWeek === 0);
+    const weekRange = isWeekend
+      ? SheetService.getPreviousWeekRange(now)
+      : SheetService.getCurrentWeekRange(now);
+
+    const logs = SheetService.getLogsInRange(weekRange.startStr, weekRange.endStr)
+      .filter(l => l.name === member.name);
+
+    if (!logs || logs.length === 0) {
+      LineService.replyMessage(replyToken, [{
+        type: 'text',
+        text: `【${member.name}】您在該週（${weekRange.weekLabel}）尚未有任何打卡記錄喔！\n請先點擊下方連結進行打卡累積數據後，再來送出本週打卡！🎯\n👉 ${checkinUrl}`
+      }]);
+      return;
+    }
+
+    const weekStats = SheetService.getMemberCurrentWeekStats(member.name, weekRange);
+
+    // 彙總質性名單（去重整理）
+    const collectNames = (field) => {
+      const set = new Set();
+      logs.forEach(l => {
+        if (l[field]) {
+          String(l[field]).split(/[,，、\s]+/).forEach(n => {
+            const trimmed = n.trim();
+            if (trimmed) set.add(trimmed);
+          });
+        }
+      });
+      return Array.from(set).join('、');
+    };
+
+    const weeklyPayload = {
+      isWeekly: true,
+      name: member.name,
+      group: member.group,
+      date: weekStats.weekLabel,
+      statusBadge: '【本週打卡】',
+      readGoal: weekStats.readGoal,
+      listenAudio: weekStats.listenAudio,
+      newListCount: weekStats.newListCount,
+      newListNames: collectNames('newListNames'),
+      trustBuilding: weekStats.trustBuilding,
+      trustBuildingNames: collectNames('trustBuildingNames'),
+      followUp: weekStats.followUp,
+      followUpNames: collectNames('followUpNames'),
+      meetingScheduled: weekStats.meetingScheduled,
+      meetingFirst: weekStats.meetingFirst,
+      meetingFirstNames: collectNames('meetingFirstNames'),
+      meetingMa: weekStats.meetingMa,
+      meetingMaNames: collectNames('meetingMaNames'),
+      meetingShow: weekStats.meetingShow,
+      newCustomer: weekStats.newCustomer,
+      repeatCustomer: weekStats.repeatCustomer,
+      cashProfit: weekStats.cashProfit,
+      bv: weekStats.bv,
+      tickets: weekStats.tickets,
+      sponsor: weekStats.sponsor,
+      meetingNotes: logs.map(l => l.meetingNotes).filter(Boolean).join('；')
+    };
+
+    const weeklyFlex = LineService.buildCheckinFlex(weeklyPayload);
+    LineService.replyMessage(replyToken, weeklyFlex);
     return;
   }
 
@@ -334,9 +497,11 @@ function handlePostbackAction(data, replyToken, userId) {
   if (action === 'show_personal_weekly_summary') {
     const member = SheetService.getMemberByUid(userId);
     if (!member) {
+      const displayName = LineService.getUserDisplayName(userId, groupId);
+      const nameTag = displayName ? `【${displayName}】` : '';
       LineService.replyMessage(replyToken, [{
         type: 'text',
-        text: '⚠️ 您尚未完成身分綁定！請先點選【1. 進入個人今日打卡頁面】進行綁定！'
+        text: `⚠️ ${nameTag}您尚未完成身分綁定！\n請先到打卡頁面完成初次綁定與打卡！💪`
       }]);
       return;
     }
@@ -377,9 +542,11 @@ function handlePostbackAction(data, replyToken, userId) {
     const gNum = member ? Number(member.group) : 0;
 
     if (!member || gNum <= 0) {
+      const displayName = LineService.getUserDisplayName(userId, groupId);
+      const nameTag = displayName ? `【${displayName}】` : '';
       LineService.replyMessage(replyToken, [{
         type: 'text',
-        text: '⚠️ 尚未取得您所屬的小組資訊！請先點選【1. 進入個人今日打卡頁面】綁定小組。'
+        text: `⚠️ ${nameTag}您尚未完成身分綁定！\n請先到打卡頁面完成初次綁定與打卡！💪`
       }]);
       return;
     }
@@ -399,7 +566,7 @@ function handlePostbackAction(data, replyToken, userId) {
       return;
     }
 
-    const reminderFlex = LineService.buildReminderFlexCard(gNum, pendings, member.name);
+    const reminderFlex = LineService.buildReminderFlexCard(gNum, pendings);
     LineService.replyMessage(replyToken, reminderFlex);
     return;
   }
@@ -411,11 +578,61 @@ function handlePostbackAction(data, replyToken, userId) {
     return;
   }
 
-  // 5. 🏆 執行本週覆盤
+  // 5. 🏆 執行週覆盤 (丟出週覆盤卡片 - 結算上一週戰績)
   if (action === 'execute_weekly_review') {
-    const reviewData = SheetService.getTeamPerformanceData('week', 'current', 'all');
-    const reviewFlex = LineService.buildWeeklyReportFlex(reviewData);
-    LineService.replyMessage(replyToken, reviewFlex);
+    try {
+      const now = new Date();
+      // 依需求：週覆盤數據採計剛結束的上一週（上週六～本週五）
+      const prevWeek = SheetService.getPreviousWeekRange(now);
+      const weekLabel = prevWeek.weekLabel;
+      const weekData = SheetService.getTeamPerformanceData('week', weekLabel, 'all');
+
+      if (!weekData || !weekData.success) {
+        LineService.replyMessage(replyToken, [{
+          type: 'text',
+          text: `⚠️ 讀取上週 (${weekLabel}) 覆盤數據失敗：${weekData ? weekData.message : '請檢查試算表連線'}`
+        }]);
+        return;
+      }
+
+      // 計算 MUFO 榮譽榜（以上一週結算日為基準）
+      let honors = {};
+      try {
+        const mufoStats = SheetService.getMufoStatsFromQ4Sheet(prevWeek.friDate);
+        honors = {
+          monthMufo: mufoStats.monthMufo,
+          mufoBv: mufoStats.mufoBv,
+          mufo: mufoStats.mufo
+        };
+      } catch (e) {
+        Logger.log('[execute_weekly_review] 取得 MUFO 榮譽異常: ' + e.toString());
+      }
+
+      // 計算全週未打卡名冊 (排除第 0 組)
+      const zeroCheckinMembers = (weekData.members || [])
+        .filter(m => Number(m.group) > 0 && (!m.checkinDays || m.checkinDays === 0))
+        .map(m => ({ name: m.name, group: m.group }));
+
+      const reportData = {
+        weekLabel: weekLabel,
+        periodLabel: weekData.periodLabel,
+        teamSummary: weekData.teamSummary,
+        rankings: weekData.rankings,
+        quarterRankings: weekData.quarterRankings,
+        zeroCheckinMembers: zeroCheckinMembers,
+        honors: honors
+      };
+
+      const reviewFlex = LineService.buildWeeklyReportFlex(reportData);
+      const replyRes = LineService.replyMessage(replyToken, reviewFlex);
+      Logger.log(`[execute_weekly_review 回覆結果]: ${replyRes ? '成功 ✅' : '失敗 ❌'}`);
+    } catch (err) {
+      Logger.log(`[execute_weekly_review 異常]: ${err.toString()}`);
+      LineService.replyMessage(replyToken, [{
+        type: 'text',
+        text: `⚠️ 產生本週覆盤卡片異常：${err.message || err.toString()}`
+      }]);
+    }
     return;
   }
 }
@@ -712,16 +929,26 @@ function setupFullQuarter2026Q4() {
  * ========================================================
  */
 
-function apiGetInitialData(lineUid) {
+function apiGetInitialData(lineUid, targetDate) {
   try {
     const allMembers = SheetService.getAllMembers();
     const currentMember = SheetService.getMemberByUid(lineUid);
     const weekStats = currentMember ? SheetService.getMemberCurrentWeekStats(currentMember.name) : null;
+    let todayLog = null;
+    if (currentMember) {
+      const timeZone = Session.getScriptTimeZone();
+      const dateStr = targetDate || Utilities.formatDate(new Date(), timeZone, 'yyyy-MM-dd');
+      const todayLogs = SheetService.getLogsInRange(dateStr, dateStr).filter(l => l.name === currentMember.name);
+      if (todayLogs.length > 0) {
+        todayLog = todayLogs[todayLogs.length - 1];
+      }
+    }
     return {
       success: true,
       isBound: !!currentMember,
       currentMember: currentMember,
       weekStats: weekStats,
+      todayLog: todayLog,
       memberList: allMembers.filter(m => Number(m.group) > 0).map(m => ({
         name: m.name,
         group: m.group,
@@ -734,11 +961,39 @@ function apiGetInitialData(lineUid) {
   }
 }
 
-function apiBindMember(name, lineUid) {
+function apiGetDateLog(lineUid, name, dateStr) {
+  try {
+    const timeZone = Session.getScriptTimeZone();
+    const targetDate = dateStr || Utilities.formatDate(new Date(), timeZone, 'yyyy-MM-dd');
+    let memberName = name || '';
+    if (!memberName && lineUid) {
+      const member = SheetService.getMemberByUid(lineUid);
+      if (member) memberName = member.name;
+    }
+    if (!memberName) {
+      return { success: false, message: '尚未綁定身分', date: targetDate, log: null };
+    }
+    const dateLogs = SheetService.getLogsInRange(targetDate, targetDate).filter(l => l.name === memberName);
+    const dateLog = dateLogs.length > 0 ? dateLogs[dateLogs.length - 1] : null;
+    return {
+      success: true,
+      date: targetDate,
+      log: dateLog
+    };
+  } catch (err) {
+    return { success: false, message: err.toString(), date: dateStr, log: null };
+  }
+}
+
+function apiBindMember(name, lineUid, targetDate) {
   try {
     const res = SheetService.bindMember(name, lineUid);
     if (res.success) {
       res.weekStats = SheetService.getMemberCurrentWeekStats(name);
+      const timeZone = Session.getScriptTimeZone();
+      const dateStr = targetDate || Utilities.formatDate(new Date(), timeZone, 'yyyy-MM-dd');
+      const dateLogs = SheetService.getLogsInRange(dateStr, dateStr).filter(l => l.name === name);
+      res.todayLog = dateLogs.length > 0 ? dateLogs[dateLogs.length - 1] : null;
     }
     return res;
   } catch (err) {
@@ -781,12 +1036,7 @@ function apiSubmitDaily(p) {
     // 生成精美 Flex Message 卡片供前端個人身分發送
     const flexMessage = LineService.buildCheckinFlex(p);
 
-    // 即時由機器人自動推播 Flex 卡片至 30 人大群組
-    try {
-      LineService.notifyCheckinMainGroup(p);
-    } catch (e) {
-      Logger.log('[notifyCheckinMainGroup error] ' + e.toString());
-    }
+    // 依需求：已取消打卡後主動 push 到所有群組的功能 (保持 0 額度消耗)
 
     return {
       success: true,
@@ -911,6 +1161,152 @@ function checkLineQuota() {
   Logger.log('========================================');
   return info;
 }
+
+/**
+ * 🛠️ 測試函式 1：模擬 Webhook 接收到「/打卡」文字訊息
+ */
+function testWebhookCheckinCommand() {
+  Logger.log('=== [測試模擬 Webhook 收到「/打卡」] ===');
+  const mockEvent = [{
+    type: 'message',
+    replyToken: '00000000000000000000000000000000',
+    source: {
+      type: 'user',
+      userId: 'U_TEST_USER_ID'
+    },
+    message: {
+      type: 'text',
+      id: '123456789',
+      text: '/打卡'
+    }
+  }];
+
+  try {
+    const flex = LineService.buildTodayCheckinMenuFlex('測試員');
+    Logger.log('✅ buildTodayCheckinMenuFlex 產生成功！');
+    Logger.log('📄 Flex JSON 結構：\n' + JSON.stringify(flex, null, 2));
+
+    handleLineWebhook(mockEvent);
+    Logger.log('✅ handleLineWebhook 模擬執行完畢。');
+  } catch (err) {
+    Logger.log('❌ 執行出錯：' + err.toString());
+  }
+  Logger.log('======================================');
+}
+
+/**
+ * 🛠️ 測試函式 2：模擬 Webhook 接收到「/提醒打卡」文字訊息
+ */
+function testWebhookReminderCommand() {
+  Logger.log('=== [測試模擬 Webhook 收到「/提醒打卡」] ===');
+  const mockEvent = [{
+    type: 'message',
+    replyToken: '00000000000000000000000000000000',
+    source: {
+      type: 'user',
+      userId: 'U_TEST_USER_ID'
+    },
+    message: {
+      type: 'text',
+      id: '123456789',
+      text: '/提醒打卡'
+    }
+  }];
+
+  try {
+    const flex = LineService.buildReminderMenuFlex('測試員');
+    Logger.log('✅ buildReminderMenuFlex 產生成功！');
+    Logger.log('📄 Flex JSON 結構：\n' + JSON.stringify(flex, null, 2));
+
+    handleLineWebhook(mockEvent);
+    Logger.log('✅ handleLineWebhook 模擬執行完畢。');
+  } catch (err) {
+    Logger.log('❌ 執行出錯：' + err.toString());
+  }
+  Logger.log('======================================');
+}
+
+/**
+ * 🛠️ 測試函式 3：模擬 Webhook 接收到「/週覆盤」文字訊息
+ */
+function testWebhookWeeklyReviewCommand() {
+  Logger.log('=== [測試模擬 Webhook 收到「/週覆盤」] ===');
+  const mockEvent = [{
+    type: 'message',
+    replyToken: '00000000000000000000000000000000',
+    source: {
+      type: 'user',
+      userId: 'U_TEST_USER_ID'
+    },
+    message: {
+      type: 'text',
+      id: '123456789',
+      text: '/週覆盤'
+    }
+  }];
+
+  try {
+    const flex = LineService.buildWeeklyReviewMenuFlex('測試員');
+    Logger.log('✅ buildWeeklyReviewMenuFlex 產生成功！');
+    Logger.log('📄 Flex JSON 結構：\n' + JSON.stringify(flex, null, 2));
+
+    handleLineWebhook(mockEvent);
+    Logger.log('✅ handleLineWebhook 模擬執行完畢。');
+  } catch (err) {
+    Logger.log('❌ 執行出錯：' + err.toString());
+  }
+  Logger.log('======================================');
+}
+
+/**
+ * 🛠️ 測試函式 2：直接推播選單卡片到「測試群組」或「大群組」
+ * 這能直接驗證 LINE 伺服器到底能不能接受這張 Flex 卡片！
+ */
+function testPushMenuCard() {
+  Logger.log('=== [測試直接推播選單 Flex 卡片至群組] ===');
+  
+  // 優先抓取 System_Config 中的測試群組或大群組 ID
+  let targetId = CONFIG.LINE.TEST_GROUP_ID;
+  if (!targetId || targetId.startsWith('YOUR_') || targetId === '') {
+    targetId = CONFIG.LINE.MAIN_GROUP_ID;
+  }
+
+  Logger.log(`目標推播對象 ID: ${targetId}`);
+  if (!targetId || targetId.startsWith('YOUR_')) {
+    Logger.log('❌ 請先在 System_Config 工作表中填寫 TEST_GROUP_ID 或 MAIN_GROUP_ID！');
+    return;
+  }
+
+  const flexMsg = LineService.buildTagMenuFlex('夥伴');
+  const result = LineService.pushMessage(targetId, flexMsg);
+  
+  if (result) {
+    Logger.log('🎉 恭喜！選單 Flex 卡片已成功推播至群組！表示卡片 JSON 結構 100% 正確合規！');
+  } else {
+    Logger.log('❌ 推播失敗！請檢查上方日誌中的 LINE 回傳錯誤原因。');
+  }
+  Logger.log('==========================================');
+}
+
+/**
+ * 🛠️ 測試函式 3：測試 apiGetInitialData 資料抓取是否正常
+ */
+function testApiGetInitialData() {
+  Logger.log('=== [測試 apiGetInitialData] ===');
+  try {
+    const res = apiGetInitialData('');
+    Logger.log('執行結果：' + JSON.stringify(res));
+    if (res.success) {
+      Logger.log(`✅ 成功取得名冊！共有 ${res.memberList ? res.memberList.length : 0} 位成員。`);
+    } else {
+      Logger.log('❌ 失敗：' + res.error);
+    }
+  } catch (e) {
+    Logger.log('❌ 拋出異常：' + e.toString());
+  }
+  Logger.log('=================================');
+}
+
 
 
 

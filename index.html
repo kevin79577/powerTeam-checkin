@@ -66,6 +66,46 @@
       </div>
     </section>
 
+    <!-- 打卡紀錄載入中提示 (選擇日期或初次載入時隱藏表格，避免尚未載入就誤填) -->
+    <div id="checkinFormLoading" class="bg-white p-8 rounded-2xl shadow-sm border border-slate-200/80 text-center space-y-3">
+      <div class="w-8 h-8 border-2 border-blue-600 border-t-transparent rounded-full animate-spin mx-auto"></div>
+      <div id="checkinFormLoadingText" class="text-sm font-bold text-slate-700">正在載入打卡紀錄，請稍候...</div>
+      <div class="text-xs text-slate-400">載入完成後將自動顯示打卡表格</div>
+    </div>
+
+    <!-- 打卡表單主容器 (載入完成後才顯示) -->
+    <div id="checkinFormContainer" class="hidden space-y-4">
+
+    <!-- 區塊 0: 【每日基本功】勾選題 -->
+    <section class="bg-white p-4 rounded-2xl shadow-sm border border-slate-200/80 space-y-2.5">
+      <div class="flex items-center gap-2 border-b border-slate-100 pb-2">
+        <span class="text-blue-600 font-bold">✅</span>
+        <h2 class="text-sm font-bold text-slate-800">【每日基本功】</h2>
+      </div>
+
+      <!-- 1. 今日已讀過目標聲明 -->
+      <label for="chk_readGoal" class="flex items-center justify-between p-2.5 rounded-xl bg-blue-50/40 border border-blue-200/60 cursor-pointer hover:bg-blue-50/80 transition select-none">
+        <div class="flex items-center gap-2.5">
+          <input type="checkbox" id="chk_readGoal" class="w-5 h-5 rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer">
+          <span class="text-sm font-bold text-slate-800">今日已讀過目標聲明</span>
+        </div>
+        <div class="flex items-center bg-blue-100 border border-blue-300 rounded-lg px-2 py-0.5 shadow-2xs shrink-0">
+          <span class="text-xs font-black text-blue-950">週<span id="week_readGoal">0</span></span>
+        </div>
+      </label>
+
+      <!-- 2. 今日已聽至少15分鐘錄音檔 -->
+      <label for="chk_listenAudio" class="flex items-center justify-between p-2.5 rounded-xl bg-blue-50/40 border border-blue-200/60 cursor-pointer hover:bg-blue-50/80 transition select-none">
+        <div class="flex items-center gap-2.5">
+          <input type="checkbox" id="chk_listenAudio" class="w-5 h-5 rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer">
+          <span class="text-sm font-bold text-slate-800">今日已聽至少15分鐘錄音檔</span>
+        </div>
+        <div class="flex items-center bg-blue-100 border border-blue-300 rounded-lg px-2 py-0.5 shadow-2xs shrink-0">
+          <span class="text-xs font-black text-blue-950">週<span id="week_listenAudio">0</span></span>
+        </div>
+      </label>
+    </section>
+
     <!-- 區塊 1: 【拓展人脈】 -->
     <section class="bg-white p-4 rounded-2xl shadow-sm border border-slate-200/80 space-y-3">
       <div class="flex items-center gap-2 border-b border-slate-100 pb-2">
@@ -192,34 +232,52 @@
         </div>
       </div>
 
-      <div class="grid grid-cols-2 gap-2">
+      <div class="space-y-2.5">
         <!-- • 一訪 -->
-        <div class="bg-slate-50 p-2.5 rounded-xl border border-slate-200/60">
+        <div class="bg-slate-50 p-2.5 rounded-xl border border-slate-200/60 space-y-1.5">
           <div class="flex items-center justify-between">
-            <span class="text-xs font-semibold text-slate-700">• 一訪</span>
-            <div class="flex items-center bg-blue-100 border border-blue-200 rounded px-1.5 py-0.5 text-[10px]">
-              <span class="font-black text-blue-900">週<span id="week_meetingFirst">0</span></span>
+            <div>
+              <span class="text-xs font-semibold text-slate-700">• 一訪</span>
+              <span class="text-[10px] text-slate-400 ml-1">(週目標 2 次)</span>
+            </div>
+            <div class="flex items-center gap-2">
+              <div class="flex items-center bg-white rounded-lg p-0.5 border border-slate-200">
+                <button type="button" class="btn-step w-6 h-6 bg-slate-50 rounded text-xs font-bold" data-target="meetingFirst" data-delta="-1">-</button>
+                <span id="txt_meetingFirst" class="w-6 text-center font-bold text-xs text-slate-800">0</span>
+                <button type="button" class="btn-step w-6 h-6 bg-blue-600 text-white rounded text-xs font-bold" data-target="meetingFirst" data-delta="1">+</button>
+              </div>
+              <div class="flex items-center bg-blue-100 border border-blue-200 rounded px-1.5 py-0.5 text-[10px]">
+                <span class="font-black text-blue-900">週<span id="week_meetingFirst">0</span></span>
+              </div>
             </div>
           </div>
-          <div class="flex items-center justify-between mt-2 bg-white rounded-lg p-0.5 border border-slate-200">
-            <button type="button" class="btn-step w-6 h-6 bg-slate-50 rounded text-xs font-bold" data-target="meetingFirst" data-delta="-1">-</button>
-            <span id="txt_meetingFirst" class="font-bold text-xs text-slate-800">0</span>
-            <button type="button" class="btn-step w-6 h-6 bg-blue-600 text-white rounded text-xs font-bold" data-target="meetingFirst" data-delta="1">+</button>
+          <div>
+            <label for="input_meetingFirstNames" class="block text-[11px] font-bold text-slate-600 mb-1">一訪名單：</label>
+            <input type="text" id="input_meetingFirstNames" placeholder="輸入一訪對象姓名，例如：小明、陳經理" class="w-full text-xs p-2 bg-white border border-slate-200 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none">
           </div>
         </div>
 
         <!-- • 美安面 -->
-        <div class="bg-slate-50 p-2.5 rounded-xl border border-slate-200/60">
+        <div class="bg-slate-50 p-2.5 rounded-xl border border-slate-200/60 space-y-1.5">
           <div class="flex items-center justify-between">
-            <span class="text-xs font-semibold text-slate-700">• 美安面</span>
-            <div class="flex items-center bg-blue-100 border border-blue-200 rounded px-1.5 py-0.5 text-[10px]">
-              <span class="font-black text-blue-900">週<span id="week_meetingMa">0</span></span>
+            <div>
+              <span class="text-xs font-semibold text-slate-700">• 美安面</span>
+              <span class="text-[10px] text-slate-400 ml-1">(週目標 2 次)</span>
+            </div>
+            <div class="flex items-center gap-2">
+              <div class="flex items-center bg-white rounded-lg p-0.5 border border-slate-200">
+                <button type="button" class="btn-step w-6 h-6 bg-slate-50 rounded text-xs font-bold" data-target="meetingMa" data-delta="-1">-</button>
+                <span id="txt_meetingMa" class="w-6 text-center font-bold text-xs text-slate-800">0</span>
+                <button type="button" class="btn-step w-6 h-6 bg-blue-600 text-white rounded text-xs font-bold" data-target="meetingMa" data-delta="1">+</button>
+              </div>
+              <div class="flex items-center bg-blue-100 border border-blue-200 rounded px-1.5 py-0.5 text-[10px]">
+                <span class="font-black text-blue-900">週<span id="week_meetingMa">0</span></span>
+              </div>
             </div>
           </div>
-          <div class="flex items-center justify-between mt-2 bg-white rounded-lg p-0.5 border border-slate-200">
-            <button type="button" class="btn-step w-6 h-6 bg-slate-50 rounded text-xs font-bold" data-target="meetingMa" data-delta="-1">-</button>
-            <span id="txt_meetingMa" class="font-bold text-xs text-slate-800">0</span>
-            <button type="button" class="btn-step w-6 h-6 bg-blue-600 text-white rounded text-xs font-bold" data-target="meetingMa" data-delta="1">+</button>
+          <div>
+            <label for="input_meetingMaNames" class="block text-[11px] font-bold text-slate-600 mb-1">美安會面名單：</label>
+            <input type="text" id="input_meetingMaNames" placeholder="輸入美安面姓名，例如：Perry評估、美玲合夥談單" class="w-full text-xs p-2 bg-white border border-slate-200 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none">
           </div>
         </div>
       </div>
@@ -297,6 +355,21 @@
             <button type="button" class="btn-step w-6 h-6 bg-rose-500 text-white rounded text-xs font-bold" data-target="meetingShow" data-delta="1">+</button>
           </div>
         </div>
+
+        <!-- ⭐ 推薦店主 (招募) -->
+        <div class="bg-slate-50 p-2.5 rounded-xl border border-slate-200/60">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold text-slate-700">⭐ 推薦店主</span>
+            <div class="flex items-center bg-rose-100 border border-rose-200 rounded px-1.5 py-0.5 text-[10px]">
+              <span class="font-black text-rose-900">週<span id="week_sponsor">0</span></span>
+            </div>
+          </div>
+          <div class="flex items-center justify-between mt-2 bg-white rounded-lg p-0.5 border border-slate-200">
+            <button type="button" class="btn-step w-6 h-6 bg-slate-50 rounded text-xs font-bold" data-target="sponsor" data-delta="-1">-</button>
+            <span id="txt_sponsor" class="w-5 text-center text-xs font-bold text-rose-700">0</span>
+            <button type="button" class="btn-step w-6 h-6 bg-rose-500 text-white rounded text-xs font-bold" data-target="sponsor" data-delta="1">+</button>
+          </div>
+        </div>
       </div>
 
       <!-- ⭐ 零售利潤 -->
@@ -340,6 +413,8 @@
       </div>
     </section>
 
+    </div><!-- /#checkinFormContainer -->
+
   </main>
 
   <!-- 團隊戰報 視圖容器 -->
@@ -382,54 +457,80 @@
       </div>
     </section>
 
-    <!-- 團隊總覽 KPI 看板 -->
+    <!-- 團隊總覽 KPI 看板 (本週戰報儀表板：6 大指標) -->
     <section class="bg-gradient-to-br from-slate-900 via-indigo-950 to-slate-900 text-white p-4 rounded-3xl shadow-lg relative overflow-hidden">
       <div class="absolute -right-6 -bottom-6 w-24 h-24 bg-blue-500/10 rounded-full blur-2xl"></div>
       <div class="flex items-center justify-between border-b border-white/10 pb-2.5">
         <div>
           <span id="txtBoardPeriodLabel" class="text-xs font-bold text-blue-300">本週戰報</span>
-          <h2 id="txtBoardGroupTitle" class="text-base font-extrabold mt-0.5">全體隊伍戰力儀表板</h2>
+          <h2 id="txtBoardGroupTitle" class="text-base font-extrabold mt-0.5">本週戰報儀表板</h2>
         </div>
         <span id="txtBoardCheckinRate" class="text-xs px-2.5 py-1 bg-white/10 text-emerald-300 rounded-full font-bold border border-white/10">打卡率 0%</span>
       </div>
 
+      <!-- 6 大指標 3x2 格狀看板 -->
       <div class="grid grid-cols-3 gap-2 mt-3 text-center">
-        <div class="bg-white/5 p-2 rounded-2xl border border-white/5">
-          <div class="text-[11px] text-slate-300">總 BV 業績</div>
-          <div id="txtBoardTotalBv" class="text-lg font-black text-rose-400 mt-0.5">0</div>
+        <!-- 1. 購買人數 -->
+        <div class="bg-white/5 p-2.5 rounded-2xl border border-white/5">
+          <div class="text-xs font-bold text-slate-200 flex items-center justify-center gap-1"><span>👥</span> 購買人數</div>
+          <div id="txtBoardTotalBuyers" class="text-lg font-black text-sky-300 mt-1">0</div>
         </div>
-        <div class="bg-white/5 p-2 rounded-2xl border border-white/5">
-          <div class="text-[11px] text-slate-300">總會面場次</div>
-          <div id="txtBoardTotalMeetings" class="text-lg font-black text-amber-300 mt-0.5">0</div>
+        <!-- 2. 零售利潤 -->
+        <div class="bg-white/5 p-2.5 rounded-2xl border border-white/5">
+          <div class="text-xs font-bold text-slate-200 flex items-center justify-center gap-1"><span>💰</span> 零售利潤</div>
+          <div id="txtBoardTotalRetailProfit" class="text-lg font-black text-amber-300 mt-1">$0</div>
         </div>
-        <div class="bg-white/5 p-2 rounded-2xl border border-white/5">
-          <div class="text-[11px] text-slate-300">新開拓名單</div>
-          <div id="txtBoardTotalNewList" class="text-lg font-black text-emerald-300 mt-0.5">0</div>
+        <!-- 3. BV -->
+        <div class="bg-white/5 p-2.5 rounded-2xl border border-white/5">
+          <div class="text-xs font-bold text-slate-200 flex items-center justify-center gap-1"><span>💎</span> 總 BV</div>
+          <div id="txtBoardTotalBv" class="text-lg font-black text-rose-400 mt-1">0</div>
+        </div>
+        <!-- 4. 賣票數 -->
+        <div class="bg-white/5 p-2.5 rounded-2xl border border-white/5">
+          <div class="text-xs font-bold text-slate-200 flex items-center justify-center gap-1"><span>🎟️</span> 賣票數</div>
+          <div id="txtBoardTotalTickets" class="text-lg font-black text-purple-300 mt-1">0</div>
+        </div>
+        <!-- 5. 展示計劃 -->
+        <div class="bg-white/5 p-2.5 rounded-2xl border border-white/5">
+          <div class="text-xs font-bold text-slate-200 flex items-center justify-center gap-1"><span>🎯</span> 展示計劃</div>
+          <div id="txtBoardTotalShows" class="text-lg font-black text-emerald-300 mt-1">0</div>
+        </div>
+        <!-- 6. 招募人數 -->
+        <div class="bg-white/5 p-2.5 rounded-2xl border border-white/5">
+          <div class="text-xs font-bold text-slate-200 flex items-center justify-center gap-1"><span>🤝</span> 招募人數</div>
+          <div id="txtBoardTotalSponsors" class="text-lg font-black text-yellow-300 mt-1">0</div>
         </div>
       </div>
     </section>
 
-    <!-- 榮譽風雲榜 TOP 3 -->
+    <!-- 本季榮譽風雲榜 (4 大王者：BV王、零售王、賣票王、招募王) -->
     <section class="bg-white p-4 rounded-2xl shadow-sm border border-slate-200/80">
-      <div class="flex items-center gap-1.5 pb-2 border-b border-slate-100">
-        <span class="text-base">👑</span>
-        <h3 class="text-xs font-extrabold text-slate-800 tracking-wider">本期榮譽風雲榜</h3>
+      <div class="flex items-center justify-between pb-2 border-b border-slate-100">
+        <div class="flex items-center gap-1.5">
+          <span class="text-base">👑</span>
+          <h3 id="txtPodiumTitle" class="text-xs font-extrabold text-slate-800 tracking-wider">本季榮譽風雲榜</h3>
+        </div>
+        <span class="text-[10px] text-amber-600 bg-amber-50 border border-amber-200/60 px-2 py-0.5 rounded-full font-bold">4 大王者爭霸</span>
       </div>
-      <div class="grid grid-cols-3 gap-2 mt-3" id="podiumContainer">
-        <!-- JS 動態渲染 Podium -->
+      <div class="grid grid-cols-2 gap-2 mt-3" id="podiumContainer">
+        <!-- JS 動態渲染 4 大王者 -->
       </div>
     </section>
 
-    <!-- 夥伴戰績列表 -->
+    <!-- 本週個人業績列表 -->
     <section class="space-y-2.5">
       <div class="flex items-center justify-between px-1">
         <h3 class="text-xs font-bold text-slate-600 flex items-center gap-1">
-          <span>👥</span> 夥伴戰績詳情 (<span id="txtMemberCount">0</span> 人)
+          <span>👥</span> <span id="txtMemberSectionTitle">本週個人業績</span> (<span id="txtMemberCount">0</span> 人)
         </h3>
         <div class="flex items-center gap-1">
           <label for="selectSortBy" class="text-[11px] text-slate-400">排序：</label>
           <select id="selectSortBy" class="text-xs bg-white border border-slate-200 rounded-lg px-2 py-1 text-slate-600 focus:outline-none">
             <option value="bv">BV 業績 (高到低)</option>
+            <option value="buyers">購買人數 (多到少)</option>
+            <option value="profit">零售利潤 (高到低)</option>
+            <option value="tickets">賣票數 (多到少)</option>
+            <option value="sponsors">招募人數 (多到少)</option>
             <option value="meetings">會面場次 (多到少)</option>
             <option value="newList">新名單數 (多到少)</option>
             <option value="checkin">打卡天數</option>
@@ -449,7 +550,7 @@
   <footer id="footerSubmit" class="fixed bottom-0 left-0 right-0 p-3 bg-white/95 backdrop-blur border-t border-slate-200 z-20">
     <div class="max-w-md mx-auto">
       <button type="button" id="btnSubmit" class="w-full py-3.5 bg-gradient-to-r from-blue-600 to-indigo-600 active:from-blue-700 active:to-indigo-700 text-white font-bold rounded-2xl shadow-lg shadow-blue-500/30 flex items-center justify-center gap-2 text-base transition">
-        <span>🚀</span> <span id="btnSubmitText">送出今日打卡</span>
+        <span>🚀</span> <span id="btnSubmitText">儲存今日打卡</span>
       </button>
     </div>
   </footer>
@@ -475,6 +576,7 @@
       </button>
     </div>
   </div>
+
 
   <!-- 個人週總結彈窗 -->
   <div id="summaryModal" class="hidden fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
@@ -536,30 +638,53 @@
      * 🌐 後端雙模適配器：支援 GAS 內部執行 (google.script.run) 與獨立模式 (fetch REST API)
      */
     const BackendAPI = {
-      async getInitialData(lineUid) {
+      async getInitialData(lineUid, dateStr) {
         if (typeof google !== 'undefined' && google.script && google.script.run) {
           return new Promise((resolve, reject) => {
             google.script.run
               .withSuccessHandler(resolve)
               .withFailureHandler(reject)
-              .apiGetInitialData(lineUid);
+              .apiGetInitialData(lineUid, dateStr || '');
           });
         }
         const apiUrl = window.GAS_API_URL || localStorage.getItem('POWER_TEAM_GAS_URL');
         if (apiUrl) {
-          const res = await fetch(apiUrl + '?action=getInitialData&lineUid=' + encodeURIComponent(lineUid));
+          let url = apiUrl + '?action=getInitialData&lineUid=' + encodeURIComponent(lineUid || '');
+          if (dateStr) url += '&date=' + encodeURIComponent(dateStr);
+          const res = await fetch(url);
           return await res.json();
         }
         throw new Error('未設定 GAS_API_URL');
       },
 
-      async bindMember(name, lineUid) {
+      async getDateLog(lineUid, name, dateStr) {
         if (typeof google !== 'undefined' && google.script && google.script.run) {
           return new Promise((resolve, reject) => {
             google.script.run
               .withSuccessHandler(resolve)
               .withFailureHandler(reject)
-              .apiBindMember(name, lineUid);
+              .apiGetDateLog(lineUid || '', name || '', dateStr || '');
+          });
+        }
+        const apiUrl = window.GAS_API_URL || localStorage.getItem('POWER_TEAM_GAS_URL');
+        if (apiUrl) {
+          const url = apiUrl
+            + '?action=getDateLog&lineUid=' + encodeURIComponent(lineUid || '')
+            + '&name=' + encodeURIComponent(name || '')
+            + '&date=' + encodeURIComponent(dateStr || '');
+          const res = await fetch(url);
+          return await res.json();
+        }
+        throw new Error('未設定 GAS_API_URL');
+      },
+
+      async bindMember(name, lineUid, dateStr) {
+        if (typeof google !== 'undefined' && google.script && google.script.run) {
+          return new Promise((resolve, reject) => {
+            google.script.run
+              .withSuccessHandler(resolve)
+              .withFailureHandler(reject)
+              .apiBindMember(name, lineUid, dateStr || '');
           });
         }
         const apiUrl = window.GAS_API_URL || localStorage.getItem('POWER_TEAM_GAS_URL');
@@ -568,7 +693,7 @@
             method: 'POST',
             redirect: 'follow',
             headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-            body: JSON.stringify({ action: 'bind', name: name, lineUid: lineUid })
+            body: JSON.stringify({ action: 'bind', name: name, lineUid: lineUid, date: dateStr || '' })
           });
           return await res.json();
         }
@@ -639,6 +764,7 @@
       role: '組員',
       isBound: false,
       fbPost: false,
+      hasCurrentDateLog: false,
       counters: {
         strangerChat: 3,
         newListCount: 0,
@@ -652,9 +778,43 @@
         samples: 0,
         tickets: 0,
         newCustomer: 0,
-        repeatCustomer: 0
+        repeatCustomer: 0,
+        sponsor: 0
       }
     };
+
+    let dateLoadRequestId = 0;
+
+    /**
+     * 🛡️ 控制打卡表單與載入提示的顯示狀態（載入期間隱藏表格，避免使用者提前填寫被覆蓋）
+     */
+    function setCheckinFormLoading(isLoading, dateStr) {
+      const loadingBox = document.getElementById('checkinFormLoading');
+      const loadingText = document.getElementById('checkinFormLoadingText');
+      const formContainer = document.getElementById('checkinFormContainer');
+      const btnSubmit = document.getElementById('btnSubmit');
+
+      if (isLoading) {
+        if (loadingText) {
+          loadingText.textContent = dateStr
+            ? `正在載入 ${dateStr} 的打卡紀錄，請稍候...`
+            : '正在載入打卡紀錄，請稍候...';
+        }
+        if (loadingBox) loadingBox.classList.remove('hidden');
+        if (formContainer) formContainer.classList.add('hidden');
+        if (btnSubmit) {
+          btnSubmit.disabled = true;
+          btnSubmit.classList.add('opacity-50', 'pointer-events-none');
+        }
+      } else {
+        if (loadingBox) loadingBox.classList.add('hidden');
+        if (formContainer) formContainer.classList.remove('hidden');
+        if (btnSubmit) {
+          btnSubmit.disabled = false;
+          btnSubmit.classList.remove('opacity-50', 'pointer-events-none');
+        }
+      }
+    }
 
     document.addEventListener('DOMContentLoaded', () => {
       initDatePicker();
@@ -676,7 +836,46 @@
       dateInput.max = todayStr;
 
       checkLateStatus();
-      dateInput.addEventListener('change', checkLateStatus);
+      dateInput.addEventListener('change', handleDateChange);
+    }
+
+    function handleDateChange() {
+      const dateInput = document.getElementById('checkinDate');
+      const selectedDate = dateInput ? dateInput.value : '';
+      checkLateStatus();
+      if (selectedDate) {
+        loadDateLog(selectedDate);
+      }
+    }
+
+    async function loadDateLog(dateStr) {
+      const reqId = ++dateLoadRequestId;
+      // 切換日期時立即隱藏表格、顯示載入中，避免使用者在載入前誤填資料
+      setCheckinFormLoading(true, dateStr);
+
+      if (!state.lineUid && !state.userName) {
+        applyTodayLog(null);
+        setCheckinFormLoading(false);
+        return;
+      }
+
+      try {
+        const res = await BackendAPI.getDateLog(state.lineUid, state.userName, dateStr);
+        if (reqId !== dateLoadRequestId) return; // 已有更新的日期請求，忽略舊回應
+        if (res && res.success) {
+          applyTodayLog(res.log || null);
+        } else {
+          applyTodayLog(null);
+        }
+      } catch (err) {
+        if (reqId !== dateLoadRequestId) return;
+        console.warn('[切換日期讀取紀錄異常]', err);
+        applyTodayLog(null);
+      } finally {
+        if (reqId === dateLoadRequestId) {
+          setCheckinFormLoading(false);
+        }
+      }
     }
 
     function checkLateStatus() {
@@ -695,10 +894,14 @@
 
       if (isPast || isLateTonight) {
         lateBadge.classList.remove('hidden');
-        btnSubmitText.textContent = '送出補打卡 (標註補打卡)';
+        btnSubmitText.textContent = state.hasCurrentDateLog
+          ? '更新補打卡 (已儲存)'
+          : '送出補打卡 (標註補打卡)';
       } else {
         lateBadge.classList.add('hidden');
-        btnSubmitText.textContent = '送出今日打卡';
+        btnSubmitText.textContent = state.hasCurrentDateLog
+          ? '更新今日打卡 (已儲存)'
+          : '儲存今日打卡';
       }
     }
 
@@ -731,50 +934,60 @@
       return await Promise.race([window._liffInitPromise, timeout]);
     }
 
-    function initLiff() {
-      // 1. 先從本地讀取已儲存的身分（瞬間載入，0 毫秒立即更新 Banner）
-      const cachedName = localStorage.getItem('POWER_TEAM_USER_NAME');
-      const cachedGroup = localStorage.getItem('POWER_TEAM_USER_GROUP');
-      const cachedRole = localStorage.getItem('POWER_TEAM_USER_ROLE');
-      let cachedUid = localStorage.getItem('POWER_TEAM_DEVICE_UID');
-
-      if (!cachedUid) {
-        cachedUid = 'USER_' + Math.random().toString(36).substring(2, 12);
-        localStorage.setItem('POWER_TEAM_DEVICE_UID', cachedUid);
-      }
-      state.lineUid = cachedUid;
-
-      if (cachedName) {
-        state.userName = cachedName;
-        state.group = cachedGroup ? parseInt(cachedGroup, 10) : 1;
-        state.role = cachedRole || '組員';
-        state.isBound = true;
-        updateUserBanner();
-      }
-
-      // 2. 立即向後端試算表非同步載入名冊與身分 (最重要！絕不可被 LIFF 阻擋)
-      loadMemberStatus();
-
-      // 3. 背景非同步嘗試初始化 LIFF（完全不阻塞主線程，即使在 iframe 逾時也絲毫不影響身分顯示與操作）
-      if (typeof liff !== 'undefined') {
-        getLiffReady().then(async () => {
-          if (liff.isLoggedIn && liff.isLoggedIn()) {
+    async function initLiff() {
+      const dateInput = document.getElementById('checkinDate');
+      setCheckinFormLoading(true, dateInput ? dateInput.value : '');
+      showLoading(true);
+      try {
+        // 1. 等待 LIFF SDK 初始化並取得真實 LINE Profile
+        if (typeof liff !== 'undefined') {
+          const ready = await getLiffReady();
+          if (ready) {
+            if (liff.isLoggedIn && !liff.isLoggedIn()) {
+              liff.login();
+              return;
+            }
             const profile = await liff.getProfile();
             if (profile && profile.userId) {
               state.lineUid = profile.userId;
               localStorage.setItem('POWER_TEAM_DEVICE_UID', profile.userId);
             }
           }
-        }).catch(err => {
-          console.warn('[LIFF 背景提示]', err.message);
-        });
+        }
+      } catch (err) {
+        console.warn('[LIFF 載入提示]', err.message);
       }
+
+      // 2. 備用讀取：若短暫離線，僅接受本地存過的真實 LINE UID (U 開頭)
+      if (!state.lineUid) {
+        const cachedUid = localStorage.getItem('POWER_TEAM_DEVICE_UID');
+        if (cachedUid && cachedUid.startsWith('U')) {
+          state.lineUid = cachedUid;
+        }
+      }
+
+      // 3. 若仍無有效 LINE UID，提示請於 LINE 中開啟
+      if (!state.lineUid) {
+        showLoading(false);
+        applyTodayLog(null);
+        setCheckinFormLoading(false);
+        const statusEl = document.getElementById('userStatusText');
+        if (statusEl) {
+          statusEl.innerHTML = '<span class="text-rose-200">請於 LINE 中開啟以識別身分</span>';
+        }
+        return;
+      }
+
+      // 4. 具備真實 LINE UID 後，向後端試算表查詢綁定紀錄
+      loadMemberStatus();
     }
 
     function renderWeekStats(stats) {
       if (!stats) return;
       state.weekStats = stats;
       const map = {
+        readGoal: 'week_readGoal',
+        listenAudio: 'week_listenAudio',
         newListCount: 'week_newListCount',
         trustBuilding: 'week_trustBuilding',
         followUp: 'week_followUp',
@@ -785,7 +998,8 @@
         newCustomer: 'week_newCustomer',
         repeatCustomer: 'week_repeatCustomer',
         tickets: 'week_tickets',
-        meetingShow: 'week_meetingShow'
+        meetingShow: 'week_meetingShow',
+        sponsor: 'week_sponsor'
       };
 
       for (const [key, id] of Object.entries(map)) {
@@ -800,12 +1014,113 @@
       if (elBv) elBv.textContent = Number(stats.bv || 0).toLocaleString() + ' BV';
     }
 
+    /**
+     * 🧹 將打卡表單所有計數器與輸入框清空歸零（當該日尚未打卡時維持空白）
+     */
+    function resetCheckinForm() {
+      const countKeys = [
+        'newListCount', 'trustBuilding', 'followUp', 'meetingScheduled',
+        'meetingFirst', 'meetingMa', 'meetingShow', 'meetingTotal',
+        'newCustomer', 'repeatCustomer', 'tickets', 'sponsor'
+      ];
+      countKeys.forEach(k => {
+        state.counters[k] = 0;
+        const displayEl = document.getElementById(`txt_${k}`);
+        if (displayEl) displayEl.textContent = '0';
+      });
+
+      const chkReadGoal = document.getElementById('chk_readGoal');
+      if (chkReadGoal) chkReadGoal.checked = false;
+      const chkListenAudio = document.getElementById('chk_listenAudio');
+      if (chkListenAudio) chkListenAudio.checked = false;
+
+      const elProfit = document.getElementById('input_retailProfit');
+      if (elProfit) elProfit.value = 0;
+      const elBv = document.getElementById('input_bv');
+      if (elBv) elBv.value = 0;
+
+      const textInputIds = [
+        'input_newListNames',
+        'input_trustBuildingNames',
+        'input_followUpNames',
+        'input_meetingNotes',
+        'input_meetingFirstNames',
+        'input_meetingMaNames'
+      ];
+      textInputIds.forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.value = '';
+      });
+
+      state.hasCurrentDateLog = false;
+      checkLateStatus();
+    }
+
+    /**
+     * 🔄 自動回填指定日期的打卡內容 (若 log 為 null 則清空表單為空白)
+     */
+    function applyTodayLog(log) {
+      // 先一律清空表單，確保切換日期時不會殘留前一個日期的資料
+      resetCheckinForm();
+      if (!log) return;
+
+      state.hasCurrentDateLog = true;
+      const countKeys = [
+        'newListCount', 'trustBuilding', 'followUp', 'meetingScheduled',
+        'meetingFirst', 'meetingMa', 'meetingShow', 'meetingTotal',
+        'newCustomer', 'repeatCustomer', 'tickets', 'sponsor'
+      ];
+      countKeys.forEach(k => {
+        if (log[k] != null) {
+          state.counters[k] = Number(log[k]) || 0;
+          const displayEl = document.getElementById(`txt_${k}`);
+          if (displayEl) displayEl.textContent = state.counters[k];
+        }
+      });
+
+      const chkReadGoal = document.getElementById('chk_readGoal');
+      if (chkReadGoal) chkReadGoal.checked = !!Number(log.readGoal);
+      const chkListenAudio = document.getElementById('chk_listenAudio');
+      if (chkListenAudio) chkListenAudio.checked = !!Number(log.listenAudio);
+
+      const elProfit = document.getElementById('input_retailProfit');
+      if (elProfit && log.cashProfit != null) elProfit.value = log.cashProfit;
+      const elBv = document.getElementById('input_bv');
+      if (elBv && log.bv != null) elBv.value = log.bv;
+
+      const elNewListNames = document.getElementById('input_newListNames');
+      if (elNewListNames) elNewListNames.value = log.newListNames || '';
+      const elTrustNames = document.getElementById('input_trustBuildingNames');
+      if (elTrustNames) elTrustNames.value = log.trustBuildingNames || '';
+      const elFollowNames = document.getElementById('input_followUpNames');
+      if (elFollowNames) elFollowNames.value = log.followUpNames || '';
+      const elNotes = document.getElementById('input_meetingNotes');
+      if (elNotes) elNotes.value = log.meetingNotes || '';
+      const elFirstNames = document.getElementById('input_meetingFirstNames');
+      if (elFirstNames) elFirstNames.value = log.meetingFirstNames || '';
+      const elMaNames = document.getElementById('input_meetingMaNames');
+      if (elMaNames) elMaNames.value = log.meetingMaNames || '';
+
+      checkLateStatus();
+    }
+
     async function loadMemberStatus() {
       try {
-        const data = await BackendAPI.getInitialData(state.lineUid);
+        const dateInput = document.getElementById('checkinDate');
+        const currentSelectedDate = dateInput ? dateInput.value : '';
+        console.log('[名冊同步] 開始向後端抓取資料, UID:', state.lineUid);
+        const data = await BackendAPI.getInitialData(state.lineUid, currentSelectedDate);
         onInitialDataLoaded(data);
       } catch (err) {
         console.warn('背景名冊同步異常:', err);
+        showLoading(false);
+        applyTodayLog(null);
+        setCheckinFormLoading(false);
+        const statusEl = document.getElementById('userStatusText');
+        if (statusEl && !state.isBound) {
+          statusEl.innerHTML = '<span class="text-amber-200">未綁定身分</span> ｜ <span id="btnPromptBind" class="underline cursor-pointer">點此綁定</span>';
+          document.getElementById('btnPromptBind')?.addEventListener('click', () => showBindModal([]));
+        }
       }
     }
 
@@ -826,44 +1141,32 @@
           if (data.weekStats) {
             renderWeekStats(data.weekStats);
           }
+          applyTodayLog(data.todayLog || null);
+          setCheckinFormLoading(false);
         } else {
-          // 如果後端還沒綁定，但手機本地已經有名字，自動向後端補綁定
-          const localName = localStorage.getItem('POWER_TEAM_USER_NAME');
-          if (localName) {
-            BackendAPI.bindMember(localName, state.lineUid)
-              .then((res) => {
-                if (res && res.success && res.weekStats) {
-                  renderWeekStats(res.weekStats);
-                }
-              })
-              .catch(console.warn);
-          } else {
-            showBindModal(data.memberList || []);
+          applyTodayLog(null);
+          setCheckinFormLoading(false);
+          // ⭐ 未綁定：不再進行任何背景自動補綁定，直接彈出名單選單讓夥伴選取
+          const statusEl = document.getElementById('userStatusText');
+          if (statusEl) {
+            statusEl.innerHTML = '<span class="text-amber-200">尚未綁定身分</span> ｜ <span id="btnPromptBind" class="underline cursor-pointer">點此綁定</span>';
+            document.getElementById('btnPromptBind')?.addEventListener('click', () => showBindModal(data.memberList || []));
           }
+          showBindModal(data.memberList || []);
+        }
+      } else {
+        applyTodayLog(null);
+        setCheckinFormLoading(false);
+        const statusEl = document.getElementById('userStatusText');
+        if (statusEl) {
+          statusEl.innerHTML = '<span class="text-rose-200">名冊讀取失敗</span>';
         }
       }
     }
 
     function updateUserBanner() {
       const statusEl = document.getElementById('userStatusText');
-      statusEl.innerHTML = `${state.userName} (${state.role}) ｜ 第 ${state.group} 小組 <span id="btnSwitchUser" class="underline text-blue-200 ml-1 cursor-pointer text-[10px]">(切換)</span>`;
-      
-      const switchBtn = document.getElementById('btnSwitchUser');
-      if (switchBtn) {
-        switchBtn.addEventListener('click', async () => {
-          if (confirm(`目前身分為「${state.userName}」，是否要切換綁定其他夥伴？`)) {
-            localStorage.removeItem('POWER_TEAM_USER_NAME');
-            showLoading(true);
-            try {
-              const data = await BackendAPI.getInitialData(state.lineUid);
-              showLoading(false);
-              showBindModal(data.memberList || []);
-            } catch (e) {
-              showLoading(false);
-            }
-          }
-        });
-      }
+      statusEl.innerHTML = `${state.userName} (${state.role}) ｜ 第 ${state.group} 小組`;
     }
 
     function showBindModal(memberList) {
@@ -871,12 +1174,19 @@
       const select = document.getElementById('selectMember');
       select.innerHTML = '<option value="">-- 請點選您的名字 --</option>';
 
-      memberList.forEach(m => {
-        const opt = document.createElement('option');
-        opt.value = m.name;
-        opt.textContent = `${m.name}（第 ${m.group} 組 - ${m.role}）`;
-        select.appendChild(opt);
-      });
+      // ⭐ 僅列出尚未被其他人綁定對應的夥伴名單
+      const availableMembers = (memberList || []).filter(m => !m.isBound);
+
+      if (availableMembers.length === 0) {
+        select.innerHTML = '<option value="">-- 夥伴名冊已全數完成綁定 --</option>';
+      } else {
+        availableMembers.forEach(m => {
+          const opt = document.createElement('option');
+          opt.value = m.name;
+          opt.textContent = `${m.name}（第 ${m.group} 組 - ${m.role}）`;
+          select.appendChild(opt);
+        });
+      }
 
       modal.classList.remove('hidden');
     }
@@ -956,21 +1266,31 @@
         badge + ' ' + nameVal + ' 打卡戰報',
         '📅 日期：' + dateVal + ' ｜ 第 ' + groupVal + ' 小組',
         '━━━━━━━━━━━━━━━',
+        '【每日基本功】',
+        '• 今日已讀過目標聲明：' + (p.readGoal ? '✔ 已讀' : '✘ 未讀'),
+        '• 今日已聽至少15分鐘錄音檔：' + (p.listenAudio ? '✔ 已聽' : '✘ 未聽'),
         '【拓展人脈】',
         '⭐ 新增名單：' + (p.newListCount || 0) + ' 位 (週 ' + (w.newListCount != null ? w.newListCount : (p.newListCount || 0)) + ' 位)'
       ];
       if (p.newListNames) lines.push('   名單：' + p.newListNames);
       lines.push('【關係經營】');
       lines.push('• 潛在人選：' + (p.trustBuilding || 0) + ' 位 ｜ 顧客：' + (p.followUp || 0) + ' 位');
+      if (p.trustBuildingNames) lines.push('   潛在名單：' + p.trustBuildingNames);
+      if (p.followUpNames) lines.push('   跟進名單：' + p.followUpNames);
       lines.push('⭐ 排約：' + (p.meetingScheduled || 0) + ' 次');
       lines.push('【會面行動】');
       lines.push('• 一訪：' + (p.meetingFirst || 0) + ' 次 ｜ 美安面：' + (p.meetingMa || 0) + ' 次');
+      if (p.meetingFirstNames) lines.push('   一訪名單：' + p.meetingFirstNames);
+      if (p.meetingMaNames) lines.push('   美安會面名單：' + p.meetingMaNames);
       lines.push('⭐ 會面總數：' + meetTotal + ' 次 (週 ' + (w.meetingTotal != null ? w.meetingTotal : meetTotal) + ' 次)');
       if (p.meetingNotes) lines.push('   備註：' + p.meetingNotes);
       lines.push('【美安業績】');
       lines.push('⭐ 零售利潤：$' + (p.cashProfit || 0) + ' ｜ 產生 BV：' + (p.bv || 0) + ' BV');
       if (p.tickets) lines.push('⭐ 賣票：' + p.tickets + ' 張');
       if (p.newCustomer) lines.push('⭐ 新顧客：' + p.newCustomer + ' 位');
+      if (p.repeatCustomer) lines.push('⭐ 顧客回購：' + p.repeatCustomer + ' 次');
+      if (p.meetingShow) lines.push('⭐ 展示計劃 (SHOW)：' + p.meetingShow + ' 次');
+      if (p.sponsor) lines.push('⭐ 推薦店主 (招募)：' + p.sponsor + ' 位');
       lines.push('━━━━━━━━━━━━━━━');
       lines.push('💪 持續按表操課，邁向 MUFO 挑戰目標！');
 
@@ -999,7 +1319,7 @@
       const isLate = !!(payload && payload.isLate);
       if (titleEl) titleEl.textContent = isLate ? '⏳ 補打卡成功！' : '🎉 今日打卡成功！';
       if (subEl) {
-        subEl.textContent = '戰績卡片已由機器人自動推播至大群組！💪\n資料已同步更新至試算表。';
+        subEl.textContent = '打卡資料已同步更新至試算表！💪';
         subEl.style.display = 'block';
       }
       if (iconEl) iconEl.textContent = '✓';
@@ -1095,9 +1415,18 @@
           return;
         }
 
+        // ⭐ 確保具有真實 LINE UID (U 開頭)
+        if (!state.lineUid || !state.lineUid.startsWith('U')) {
+          showCustomAlert('無法取得 LINE 身分', '請於 LINE 應用程式中點擊連結開啟本頁面進行綁定', '⚠️', 'error');
+          return;
+        }
+
+        const dateInput = document.getElementById('checkinDate');
+        const currentSelectedDate = dateInput ? dateInput.value : '';
+        setCheckinFormLoading(true, currentSelectedDate);
         showLoading(true);
         try {
-          const res = await BackendAPI.bindMember(selectedName, state.lineUid);
+          const res = await BackendAPI.bindMember(selectedName, state.lineUid, currentSelectedDate);
           showLoading(false);
           if (res && res.success) {
             state.userName = res.name;
@@ -1111,13 +1440,17 @@
             if (res.weekStats) {
               renderWeekStats(res.weekStats);
             }
+            applyTodayLog(res.todayLog || null);
+            setCheckinFormLoading(false);
             document.getElementById('bindModal').classList.add('hidden');
             showCustomAlert('綁定成功！', `歡迎 ${state.userName} 夥伴加入 Power Team`, '✓', 'success');
           } else {
+            setCheckinFormLoading(false);
             showCustomAlert('綁定失敗', (res ? res.message : '') || '請確認姓名後重試', '⚠️', 'error');
           }
         } catch (err) {
           showLoading(false);
+          setCheckinFormLoading(false);
           showCustomAlert('連線失敗', '網路連線異常，請重試', '⚠️', 'error');
         }
       });
@@ -1413,12 +1746,12 @@
 
     function loadMockLeaderboardData(cacheKey) {
       const mockMembers = [
-        { name: '王小美', group: 1, role: '組長', checkinDays: 6, bv: 650, totalMeetings: 6, meetings: { scheduled: 2, first: 2, ma: 1, show: 1, notes: '營養諮詢、彩妝體驗' }, newListCount: 12, newListNames: '張婷、許文、陳芳', trustBuilding: 18, followUp: 7, followUpNames: '關心小芳保養品、跟進阿文', samples: 4, tickets: 3, newCustomer: 2, repeatCustomer: 1, cashProfit: 1200, fbPostDays: 6, strangerChat: 18 },
-        { name: '陳大明', group: 1, role: '組員', checkinDays: 5, bv: 320, totalMeetings: 5, meetings: { scheduled: 2, first: 2, ma: 1, show: 0, notes: 'OPC諮詢' }, newListCount: 8, newListNames: '李浩、黃強', trustBuilding: 12, followUp: 5, followUpNames: '阿浩腸胃改善', samples: 2, tickets: 2, newCustomer: 1, repeatCustomer: 0, cashProfit: 600, fbPostDays: 5, strangerChat: 15 },
-        { name: '李佩珊', group: 2, role: '組長', checkinDays: 6, bv: 580, totalMeetings: 7, meetings: { scheduled: 3, first: 2, ma: 1, show: 1, notes: '減重評估、事業說明' }, newListCount: 15, newListNames: '朱琳、何偉、宋晴', trustBuilding: 20, followUp: 8, followUpNames: '佩玲減重紀錄', samples: 5, tickets: 4, newCustomer: 3, repeatCustomer: 2, cashProfit: 2500, fbPostDays: 6, strangerChat: 22 },
-        { name: '張建志', group: 2, role: '組員', checkinDays: 4, bv: 210, totalMeetings: 3, meetings: { scheduled: 1, first: 1, ma: 1, show: 0, notes: '保養分享' }, newListCount: 6, newListNames: '林傑、高山', trustBuilding: 10, followUp: 4, followUpNames: '高大哥維他命', samples: 2, tickets: 1, newCustomer: 1, repeatCustomer: 1, cashProfit: 500, fbPostDays: 4, strangerChat: 12 },
-        { name: '林雅婷', group: 3, role: '組長', checkinDays: 5, bv: 490, totalMeetings: 5, meetings: { scheduled: 2, first: 1, ma: 1, show: 1, notes: '健康生活評估' }, newListCount: 11, newListNames: '謝宏、羅琪', trustBuilding: 16, followUp: 6, followUpNames: '宏哥益生菌售後', samples: 3, tickets: 2, newCustomer: 2, repeatCustomer: 1, cashProfit: 1500, fbPostDays: 5, strangerChat: 17 },
-        { name: '黃俊傑', group: 3, role: '組員', checkinDays: 5, bv: 180, totalMeetings: 4, meetings: { scheduled: 2, first: 1, ma: 1, show: 0, notes: '茶會會面' }, newListCount: 7, newListNames: '曾浩、董敏', trustBuilding: 11, followUp: 3, followUpNames: '敏姐防曬乳', samples: 2, tickets: 1, newCustomer: 0, repeatCustomer: 1, cashProfit: 400, fbPostDays: 5, strangerChat: 14 }
+        { name: '王小美', group: 1, role: '組長', checkinDays: 6, bv: 650, sponsor: 2, totalMeetings: 6, meetings: { scheduled: 2, first: 2, ma: 1, show: 1, notes: '營養諮詢、彩妝體驗' }, newListCount: 12, newListNames: '張婷、許文、陳芳', trustBuilding: 18, followUp: 7, followUpNames: '關心小芳保養品、跟進阿文', samples: 4, tickets: 3, newCustomer: 2, repeatCustomer: 1, cashProfit: 1200, fbPostDays: 6, strangerChat: 18 },
+        { name: '陳大明', group: 1, role: '組員', checkinDays: 5, bv: 320, sponsor: 1, totalMeetings: 5, meetings: { scheduled: 2, first: 2, ma: 1, show: 0, notes: 'OPC諮詢' }, newListCount: 8, newListNames: '李浩、黃強', trustBuilding: 12, followUp: 5, followUpNames: '阿浩腸胃改善', samples: 2, tickets: 2, newCustomer: 1, repeatCustomer: 0, cashProfit: 600, fbPostDays: 5, strangerChat: 15 },
+        { name: '李佩珊', group: 2, role: '組長', checkinDays: 6, bv: 580, sponsor: 1, totalMeetings: 7, meetings: { scheduled: 3, first: 2, ma: 1, show: 1, notes: '減重評估、事業說明' }, newListCount: 15, newListNames: '朱琳、何偉、宋晴', trustBuilding: 20, followUp: 8, followUpNames: '佩玲減重紀錄', samples: 5, tickets: 4, newCustomer: 3, repeatCustomer: 2, cashProfit: 2500, fbPostDays: 6, strangerChat: 22 },
+        { name: '張建志', group: 2, role: '組員', checkinDays: 4, bv: 210, sponsor: 0, totalMeetings: 3, meetings: { scheduled: 1, first: 1, ma: 1, show: 0, notes: '保養分享' }, newListCount: 6, newListNames: '林傑、高山', trustBuilding: 10, followUp: 4, followUpNames: '高大哥維他命', samples: 2, tickets: 1, newCustomer: 1, repeatCustomer: 1, cashProfit: 500, fbPostDays: 4, strangerChat: 12 },
+        { name: '林雅婷', group: 3, role: '組長', checkinDays: 5, bv: 490, sponsor: 1, totalMeetings: 5, meetings: { scheduled: 2, first: 1, ma: 1, show: 1, notes: '健康生活評估' }, newListCount: 11, newListNames: '謝宏、羅琪', trustBuilding: 16, followUp: 6, followUpNames: '宏哥益生菌售後', samples: 3, tickets: 2, newCustomer: 2, repeatCustomer: 1, cashProfit: 1500, fbPostDays: 5, strangerChat: 17 },
+        { name: '黃俊傑', group: 3, role: '組員', checkinDays: 5, bv: 180, sponsor: 0, totalMeetings: 4, meetings: { scheduled: 2, first: 1, ma: 1, show: 0, notes: '茶會會面' }, newListCount: 7, newListNames: '曾浩、董敏', trustBuilding: 11, followUp: 3, followUpNames: '敏姐防曬乳', samples: 2, tickets: 1, newCustomer: 0, repeatCustomer: 1, cashProfit: 400, fbPostDays: 5, strangerChat: 14 }
       ];
 
       const filtered = (lbState.group === 'all') 
@@ -1426,11 +1759,19 @@
         : mockMembers.filter(m => m.group === Number(lbState.group));
 
       const totalBv = filtered.reduce((s, m) => s + m.bv, 0);
+      const totalBuyers = filtered.reduce((s, m) => s + (m.newCustomer + m.repeatCustomer), 0);
+      const totalRetailProfit = filtered.reduce((s, m) => s + m.cashProfit, 0);
+      const totalTickets = filtered.reduce((s, m) => s + m.tickets, 0);
+      const totalShows = filtered.reduce((s, m) => s + m.meetings.show, 0);
+      const totalSponsors = filtered.reduce((s, m) => s + m.sponsor, 0);
       const totalMeetings = filtered.reduce((s, m) => s + m.totalMeetings, 0);
       const totalNewList = filtered.reduce((s, m) => s + m.newListCount, 0);
       const active = filtered.filter(m => m.checkinDays > 0).length;
 
       const topBv = [...filtered].sort((a, b) => b.bv - a.bv).slice(0, 3);
+      const topRetail = [...filtered].sort((a, b) => ((b.newCustomer + b.repeatCustomer) - (a.newCustomer + a.repeatCustomer)) || (b.cashProfit - a.cashProfit)).slice(0, 3);
+      const topTickets = [...filtered].sort((a, b) => b.tickets - a.tickets).slice(0, 3);
+      const topSponsors = [...filtered].sort((a, b) => b.sponsor - a.sponsor).slice(0, 3);
       const topMeetings = [...filtered].sort((a, b) => b.totalMeetings - a.totalMeetings).slice(0, 3);
       const topNewList = [...filtered].sort((a, b) => b.newListCount - a.newListCount).slice(0, 3);
 
@@ -1442,6 +1783,11 @@
         availableWeeks: ['9/26～10/2', '9/19～9/25', '9/12～9/18'],
         teamSummary: {
           totalBv: totalBv,
+          totalBuyers: totalBuyers,
+          totalRetailProfit: totalRetailProfit,
+          totalTickets: totalTickets,
+          totalShows: totalShows,
+          totalSponsors: totalSponsors,
           totalMeetings: totalMeetings,
           totalNewList: totalNewList,
           activeMembers: active,
@@ -1449,9 +1795,18 @@
           checkinRate: `${filtered.length > 0 ? Math.round(active / filtered.length * 100) : 0}%`
         },
         rankings: {
-          topBv: topBv.map(m => ({ name: m.name, group: m.group, value: m.bv })),
-          topMeetings: topMeetings.map(m => ({ name: m.name, group: m.group, value: m.totalMeetings })),
-          topNewList: topNewList.map(m => ({ name: m.name, group: m.group, value: m.newListCount }))
+          topBv: topBv.map(m => ({ name: m.name, group: m.group, value: m.bv, sub: `${m.bv} BV` })),
+          topRetail: topRetail.map(m => ({ name: m.name, group: m.group, value: (m.newCustomer + m.repeatCustomer), sub: `${m.newCustomer + m.repeatCustomer} 位顧客` })),
+          topTickets: topTickets.map(m => ({ name: m.name, group: m.group, value: m.tickets, sub: `${m.tickets} 張票` })),
+          topSponsors: topSponsors.map(m => ({ name: m.name, group: m.group, value: m.sponsor, sub: `${m.sponsor} 位夥伴` })),
+          topMeetings: topMeetings.map(m => ({ name: m.name, group: m.group, value: m.totalMeetings, sub: `${m.totalMeetings} 場會面` })),
+          topNewList: topNewList.map(m => ({ name: m.name, group: m.group, value: m.newListCount, sub: `${m.newListCount} 位名單` }))
+        },
+        quarterRankings: {
+          topBv: topBv.map(m => ({ name: m.name, group: m.group, value: m.bv, sub: `${m.bv} BV` })),
+          topRetail: topRetail.map(m => ({ name: m.name, group: m.group, value: (m.newCustomer + m.repeatCustomer), sub: `${m.newCustomer + m.repeatCustomer} 位顧客` })),
+          topTickets: topTickets.map(m => ({ name: m.name, group: m.group, value: m.tickets, sub: `${m.tickets} 張票` })),
+          topSponsors: topSponsors.map(m => ({ name: m.name, group: m.group, value: m.sponsor, sub: `${m.sponsor} 位夥伴` }))
         },
         members: filtered
       };
@@ -1465,16 +1820,26 @@
       const data = lbState.currentData;
       if (!data) return;
 
-      // 1. KPI 看板
+      // 1. KPI 看板 (6 大核心指標：購買人數、零售利潤、BV、賣票數、展示計劃、招募人數)
       document.getElementById('txtBoardPeriodLabel').textContent = data.periodLabel || '本週戰報';
       document.getElementById('txtBoardGroupTitle').textContent = (lbState.group === 'all') 
-        ? '全體隊伍戰力儀表板' 
-        : `第 ${lbState.group} 小組戰力儀表板`;
+        ? `${data.periodLabel ? data.periodLabel.split(' ')[0] : '本週'}戰報儀表板` 
+        : `第 ${lbState.group} 小組戰報儀表板`;
       document.getElementById('txtBoardCheckinRate').textContent = `打卡率 ${data.teamSummary.checkinRate}`;
-      document.getElementById('txtBoardTotalBv').textContent = (data.teamSummary.totalBv || 0).toLocaleString();
-      document.getElementById('txtBoardTotalMeetings').textContent = data.teamSummary.totalMeetings || 0;
-      document.getElementById('txtBoardTotalNewList').textContent = data.teamSummary.totalNewList || 0;
+      
+      const s = data.teamSummary || {};
+      document.getElementById('txtBoardTotalBuyers').textContent = (s.totalBuyers || 0).toLocaleString();
+      document.getElementById('txtBoardTotalRetailProfit').textContent = `$${(s.totalRetailProfit || 0).toLocaleString()}`;
+      document.getElementById('txtBoardTotalBv').textContent = (s.totalBv || 0).toLocaleString();
+      document.getElementById('txtBoardTotalTickets').textContent = (s.totalTickets || 0).toLocaleString();
+      document.getElementById('txtBoardTotalShows').textContent = (s.totalShows || 0).toLocaleString();
+      document.getElementById('txtBoardTotalSponsors').textContent = (s.totalSponsors || 0).toLocaleString();
       document.getElementById('txtMemberCount').textContent = data.members ? data.members.length : 0;
+
+      const memberTitleEl = document.getElementById('txtMemberSectionTitle');
+      if (memberTitleEl) {
+        memberTitleEl.textContent = `${data.periodLabel ? data.periodLabel.split(' ')[0] : '本週'}個人業績`;
+      }
 
       // 2. 歷史週別下拉選項同步
       if (data.availableWeeks && data.availableWeeks.length > 0) {
@@ -1490,10 +1855,10 @@
         });
       }
 
-      // 3. 榮譽風雲榜 TOP 3
-      renderPodium(data.rankings);
+      // 3. 本季榮譽風雲榜 (4 大王者：BV王、零售王、賣票王、招募王)
+      renderPodium(data.quarterRankings || data.rankings);
 
-      // 4. 夥伴列表與手風琴
+      // 4. 本週個人業績列表與手風琴
       renderLeaderboardMembers();
     }
 
@@ -1501,45 +1866,56 @@
       const container = document.getElementById('podiumContainer');
       container.innerHTML = '';
 
-      const topBv = (rankings && rankings.topBv && rankings.topBv[0]) || null;
-      const topMeet = (rankings && rankings.topMeetings && rankings.topMeetings[0]) || null;
-      const topList = (rankings && rankings.topNewList && rankings.topNewList[0]) || null;
+      // 優先採用本季累計數據
+      const source = (lbState.currentData && lbState.currentData.quarterRankings) ? lbState.currentData.quarterRankings : (rankings || {});
+
+      const topBv = (source.topBv && source.topBv[0]) || null;
+      const topRetail = (source.topRetail && source.topRetail[0]) || null;
+      const topTickets = (source.topTickets && source.topTickets[0]) || null;
+      const topSponsors = (source.topSponsors && source.topSponsors[0]) || null;
 
       const podiumItems = [
         {
-          title: '業績王者',
+          title: 'BV王',
           icon: '💎',
-          badge: '🥇 BV 冠軍',
+          badge: '🥇 BV王',
           name: topBv ? topBv.name : '衝刺中',
-          sub: topBv ? `${topBv.value} BV` : '尚未產生',
+          sub: topBv ? (topBv.sub || `${Number(topBv.value || 0).toLocaleString()} BV`) : '尚未產生',
           bg: 'from-amber-50 to-rose-50 border-amber-200/80 text-rose-700'
         },
         {
-          title: '行動先鋒',
-          icon: '🤝',
-          badge: '🏃‍♂️ 會面王',
-          name: topMeet ? topMeet.name : '衝刺中',
-          sub: topMeet ? `${topMeet.value} 場會面` : '尚未產生',
-          bg: 'from-blue-50 to-indigo-50 border-blue-200/80 text-blue-700'
+          title: '零售王',
+          icon: '🛍️',
+          badge: '👑 零售王',
+          name: topRetail ? topRetail.name : '衝刺中',
+          sub: topRetail ? (topRetail.sub || `${topRetail.value || 0} 位顧客`) : '尚未產生',
+          bg: 'from-emerald-50 to-teal-50 border-emerald-200/80 text-emerald-700'
         },
         {
-          title: '開發達人',
-          icon: '📋',
-          badge: '🌟 名單王',
-          name: topList ? topList.name : '衝刺中',
-          sub: topList ? `${topList.value} 位名單` : '尚未產生',
-          bg: 'from-emerald-50 to-teal-50 border-emerald-200/80 text-emerald-700'
+          title: '賣票王',
+          icon: '🎟️',
+          badge: '🎫 賣票王',
+          name: topTickets ? topTickets.name : '衝刺中',
+          sub: topTickets ? (topTickets.sub || `${topTickets.value || 0} 張票`) : '尚未產生',
+          bg: 'from-purple-50 to-indigo-50 border-purple-200/80 text-purple-700'
+        },
+        {
+          title: '招募王',
+          icon: '🤝',
+          badge: '🌟 招募王',
+          name: topSponsors ? topSponsors.name : '衝刺中',
+          sub: topSponsors ? (topSponsors.sub || `${topSponsors.value || 0} 位夥伴`) : '尚未產生',
+          bg: 'from-blue-50 to-cyan-50 border-blue-200/80 text-blue-700'
         }
       ];
 
       podiumItems.forEach(item => {
         const div = document.createElement('div');
-        div.className = `p-2.5 rounded-2xl bg-gradient-to-b ${item.bg} border flex flex-col items-center text-center shadow-xs`;
+        div.className = `p-3 rounded-2xl bg-gradient-to-b ${item.bg} border flex flex-col items-center text-center shadow-xs`;
         div.innerHTML = `
-          <span class="text-[10px] font-black tracking-tight">${item.badge}</span>
-          <span class="text-xl my-0.5">${item.icon}</span>
-          <div class="font-extrabold text-xs text-slate-800 truncate w-full">${item.name}</div>
-          <div class="text-[11px] font-bold mt-0.5">${item.sub}</div>
+          <span class="text-xs font-black tracking-tight px-2 py-0.5 rounded-full bg-white/70 shadow-2xs">${item.badge}</span>
+          <div class="font-black text-sm text-slate-900 truncate w-full mt-1.5">${item.name}</div>
+          <div class="text-xs font-black mt-0.5">${item.sub}</div>
         `;
         container.appendChild(div);
       });
@@ -1559,9 +1935,13 @@
         return;
       }
 
-      // 排序
+      // 依選定方式排序
       const sorted = [...lbState.currentData.members].sort((a, b) => {
         if (lbState.sortBy === 'bv') return b.bv - a.bv;
+        if (lbState.sortBy === 'buyers') return ((b.newCustomer + b.repeatCustomer) - (a.newCustomer + a.repeatCustomer)) || (b.cashProfit - a.cashProfit);
+        if (lbState.sortBy === 'profit') return b.cashProfit - a.cashProfit;
+        if (lbState.sortBy === 'tickets') return b.tickets - a.tickets;
+        if (lbState.sortBy === 'sponsors') return b.sponsor - a.sponsor;
         if (lbState.sortBy === 'meetings') return b.totalMeetings - a.totalMeetings;
         if (lbState.sortBy === 'newList') return b.newListCount - a.newListCount;
         if (lbState.sortBy === 'checkin') return b.checkinDays - a.checkinDays;
@@ -1577,9 +1957,11 @@
           ? '<span class="text-[10px] px-1.5 py-0.5 bg-amber-100 text-amber-800 rounded-md font-bold">組長</span>'
           : '<span class="text-[10px] px-1.5 py-0.5 bg-slate-100 text-slate-600 rounded-md">組員</span>';
 
-        const rankBadge = idx < 3 && lbState.sortBy === 'bv' && m.bv > 0
+        const rankBadge = idx < 3 && m.bv > 0
           ? `<span class="w-5 h-5 flex items-center justify-center rounded-full text-xs font-black ${idx === 0 ? 'bg-amber-400 text-white' : idx === 1 ? 'bg-slate-300 text-slate-700' : 'bg-amber-600 text-white'}">${idx + 1}</span>`
           : `<span class="text-xs text-slate-400 font-bold w-5 text-center">${idx + 1}</span>`;
+
+        const totalBuyers = (m.newCustomer || 0) + (m.repeatCustomer || 0);
 
         card.innerHTML = `
           <!-- 頂部姓名與身分 -->
@@ -1595,62 +1977,61 @@
             </span>
           </div>
 
-          <!-- 3 大核心指標膠囊 -->
+          <!-- 3 大核心業績膠囊：購買人數、零售利潤、BV -->
           <div class="grid grid-cols-3 gap-2 text-center">
-            <div class="bg-rose-50/80 border border-rose-100 rounded-xl py-1.5 px-1">
-              <span class="text-[10px] text-rose-500 font-medium block">產生業績</span>
-              <span class="text-xs font-black text-rose-700">${m.bv} <span class="text-[10px] font-normal">BV</span></span>
+            <div class="bg-sky-50/80 border border-sky-100 rounded-xl py-2 px-1">
+              <span class="text-xs text-sky-600 font-bold block mb-0.5">👥 購買人數</span>
+              <span class="text-sm font-black text-sky-800">${totalBuyers} <span class="text-xs font-bold">位</span></span>
             </div>
-            <div class="bg-amber-50/80 border border-amber-100 rounded-xl py-1.5 px-1">
-              <span class="text-[10px] text-amber-600 font-medium block">會面行動</span>
-              <span class="text-xs font-black text-amber-800">${m.totalMeetings} <span class="text-[10px] font-normal">場</span></span>
+            <div class="bg-amber-50/80 border border-amber-100 rounded-xl py-2 px-1">
+              <span class="text-xs text-amber-600 font-bold block mb-0.5">💰 零售利潤</span>
+              <span class="text-sm font-black text-amber-800">$${(m.cashProfit || 0).toLocaleString()}</span>
             </div>
-            <div class="bg-emerald-50/80 border border-emerald-100 rounded-xl py-1.5 px-1">
-              <span class="text-[10px] text-emerald-600 font-medium block">開拓名單</span>
-              <span class="text-xs font-black text-emerald-800">${m.newListCount} <span class="text-[10px] font-normal">位</span></span>
+            <div class="bg-rose-50/80 border border-rose-100 rounded-xl py-2 px-1">
+              <span class="text-xs text-rose-500 font-bold block mb-0.5">💎 BV 業績</span>
+              <span class="text-sm font-black text-rose-700">${(m.bv || 0).toLocaleString()} <span class="text-xs font-bold">BV</span></span>
             </div>
           </div>
 
           <!-- 手風琴展開按鈕 -->
-          <button type="button" class="btn-toggle-detail w-full pt-1 text-[11px] text-slate-400 hover:text-blue-600 font-semibold flex items-center justify-center gap-1 transition">
+          <button type="button" class="btn-toggle-detail w-full pt-1 text-xs text-slate-500 hover:text-blue-600 font-bold flex items-center justify-center gap-1 transition">
             <span>詳細指標明細</span>
             <span class="arrow-icon transition-transform">▾</span>
           </button>
 
-          <!-- 5 大項詳細指標展開區 (預設收合) -->
-          <div class="detail-content hidden pt-2.5 border-t border-slate-100 space-y-2 text-xs text-slate-600">
-            <!-- 01 按表操課 -->
-            <div class="bg-slate-50 p-2 rounded-xl">
-              <span class="font-bold text-blue-600">01 按表操課：</span>
-              <span>FB 貼文限動 ${m.fbPostDays} 天 ｜ 陌生互動 ${m.strangerChat} 則</span>
+          <!-- 收起來的指標明細：只顯示新增名單、會面數、賣票數、展示計劃、招募人數 -->
+          <div class="detail-content hidden pt-2.5 border-t border-slate-100 space-y-1.5 text-sm text-slate-700">
+            <div class="grid grid-cols-2 gap-2">
+              <!-- 1. 新增名單 -->
+              <div class="bg-slate-50 p-2.5 rounded-xl flex items-center justify-between">
+                <span class="text-slate-600 font-semibold flex items-center gap-1"><span>📝</span> 新增名單</span>
+                <span class="font-black text-slate-900">${m.newListCount || 0} 位</span>
+              </div>
+              <!-- 2. 會面數 -->
+              <div class="bg-slate-50 p-2.5 rounded-xl flex items-center justify-between">
+                <span class="text-slate-600 font-semibold flex items-center gap-1"><span>🤝</span> 會面數</span>
+                <span class="font-black text-slate-900">${m.totalMeetings || 0} 場</span>
+              </div>
+              <!-- 3. 賣票數 -->
+              <div class="bg-slate-50 p-2.5 rounded-xl flex items-center justify-between">
+                <span class="text-slate-600 font-semibold flex items-center gap-1"><span>🎟️</span> 賣票數</span>
+                <span class="font-black text-slate-900">${m.tickets || 0} 張</span>
+              </div>
+              <!-- 4. 展示計劃 -->
+              <div class="bg-slate-50 p-2.5 rounded-xl flex items-center justify-between">
+                <span class="text-slate-600 font-semibold flex items-center gap-1"><span>🎯</span> 展示計劃</span>
+                <span class="font-black text-slate-900">${(m.meetings && m.meetings.show) || 0} 場</span>
+              </div>
             </div>
-
-            <!-- 02 拓展人脈 -->
-            <div class="bg-slate-50 p-2 rounded-xl">
-              <span class="font-bold text-emerald-600">02 拓展人脈：</span>
-              <span>新增名單 ${m.newListCount} 位</span>
-              ${m.newListNames ? `<div class="text-[11px] text-slate-400 mt-0.5 truncate">名單人選：${m.newListNames}</div>` : ''}
+            <!-- 5. 招募人數 -->
+            <div class="bg-indigo-50/60 border border-indigo-100/60 p-2.5 rounded-xl flex items-center justify-between">
+              <span class="text-indigo-700 font-bold flex items-center gap-1"><span>👑</span> 招募人數</span>
+              <span class="font-black text-indigo-900 text-sm">${m.sponsor || 0} 位</span>
             </div>
-
-            <!-- 03 關係經營 -->
-            <div class="bg-slate-50 p-2 rounded-xl">
-              <span class="font-bold text-purple-600">03 關係經營：</span>
-              <span>培養信任 ${m.trustBuilding} 次 ｜ 跟進 ${m.followUp} 次</span>
-              ${m.followUpNames ? `<div class="text-[11px] text-slate-400 mt-0.5 truncate">重點對象：${m.followUpNames}</div>` : ''}
-            </div>
-
-            <!-- 04 會面行動 -->
-            <div class="bg-slate-50 p-2 rounded-xl">
-              <span class="font-bold text-amber-600">04 會面行動：</span>
-              <span>排定 ${m.meetings.scheduled} ｜ 一訪 ${m.meetings.first} ｜ 美安 ${m.meetings.ma} ｜ SHOW ${m.meetings.show}</span>
-              ${m.meetings.notes ? `<div class="text-[11px] text-slate-400 mt-0.5 truncate">排約細節：${m.meetings.notes}</div>` : ''}
-            </div>
-
-            <!-- 05 美安業績 -->
-            <div class="bg-slate-50 p-2 rounded-xl">
-              <span class="font-bold text-rose-600">05 美安業績：</span>
-              <span>送試用包 ${m.samples} ｜ 賣票 ${m.tickets} ｜ 新顧客 ${m.newCustomer} ｜ 回購 ${m.repeatCustomer}</span>
-            </div>
+            ${m.newListNames ? `<div class="text-xs text-slate-500 px-1 truncate">📝 新增名單：${m.newListNames}</div>` : ''}
+            ${m.meetingFirstNames ? `<div class="text-xs text-blue-600 px-1 truncate">🤝 一訪名單：${m.meetingFirstNames}</div>` : ''}
+            ${m.meetingMaNames ? `<div class="text-xs text-indigo-600 px-1 truncate">⭐ 美安面名單：${m.meetingMaNames}</div>` : ''}
+            ${(m.meetings && m.meetings.notes) ? `<div class="text-xs text-slate-400 px-1 truncate">📌 會面備註：${m.meetings.notes}</div>` : ''}
           </div>
         `;
 
@@ -1682,12 +2063,43 @@
       }
 
       const checkinDate = document.getElementById('checkinDate').value;
+      const readGoal = document.getElementById('chk_readGoal')?.checked ? 1 : 0;
+      const listenAudio = document.getElementById('chk_listenAudio')?.checked ? 1 : 0;
       const bvInput = parseInt(document.getElementById('input_bv').value, 10) || 0;
       const retailProfitInput = parseInt(document.getElementById('input_retailProfit').value, 10) || 0;
       const newListNames = document.getElementById('input_newListNames').value.trim();
       const trustBuildingNames = document.getElementById('input_trustBuildingNames') ? document.getElementById('input_trustBuildingNames').value.trim() : '';
       const followUpNames = document.getElementById('input_followUpNames') ? document.getElementById('input_followUpNames').value.trim() : '';
       const meetingNotes = document.getElementById('input_meetingNotes') ? document.getElementById('input_meetingNotes').value.trim() : '';
+      const meetingFirstNames = document.getElementById('input_meetingFirstNames') ? document.getElementById('input_meetingFirstNames').value.trim() : '';
+      const meetingMaNames = document.getElementById('input_meetingMaNames') ? document.getElementById('input_meetingMaNames').value.trim() : '';
+
+      // 防呆：若有輸入名單但忘記按「+」，自動補足次數至少為 1
+      if (meetingFirstNames && state.counters.meetingFirst === 0) {
+        state.counters.meetingFirst = 1;
+        const el = document.getElementById('txt_meetingFirst');
+        if (el) el.textContent = '1';
+      }
+      if (meetingMaNames && state.counters.meetingMa === 0) {
+        state.counters.meetingMa = 1;
+        const el = document.getElementById('txt_meetingMa');
+        if (el) el.textContent = '1';
+      }
+      if (trustBuildingNames && state.counters.trustBuilding === 0) {
+        state.counters.trustBuilding = 1;
+        const el = document.getElementById('txt_trustBuilding');
+        if (el) el.textContent = '1';
+      }
+      if (followUpNames && state.counters.followUp === 0) {
+        state.counters.followUp = 1;
+        const el = document.getElementById('txt_followUp');
+        if (el) el.textContent = '1';
+      }
+      if (newListNames && state.counters.newListCount === 0) {
+        state.counters.newListCount = 1;
+        const el = document.getElementById('txt_newListCount');
+        if (el) el.textContent = '1';
+      }
 
       // 會面總數：若手動有按 meetingTotal 則取之，否則自動將一訪+美安面相加
       const calcMeetingTotal = state.counters.meetingTotal > 0 
@@ -1699,6 +2111,8 @@
         name: state.userName,
         group: state.group,
         date: checkinDate,
+        readGoal: readGoal,
+        listenAudio: listenAudio,
         fbPost: false,
         strangerChat: 0,
         newListCount: state.counters.newListCount,
@@ -1709,7 +2123,9 @@
         followUpNames: followUpNames,
         meetingScheduled: state.counters.meetingScheduled,
         meetingFirst: state.counters.meetingFirst,
+        meetingFirstNames: meetingFirstNames,
         meetingMa: state.counters.meetingMa,
+        meetingMaNames: meetingMaNames,
         meetingShow: state.counters.meetingShow,
         meetingTotal: calcMeetingTotal,
         meetingNotes: meetingNotes,
@@ -1719,7 +2135,7 @@
         newCustomer: state.counters.newCustomer,
         repeatCustomer: state.counters.repeatCustomer,
         cashProfit: retailProfitInput,
-        sponsor: 0
+        sponsor: state.counters.sponsor
       };
 
       showLoading(true);
@@ -1730,6 +2146,7 @@
             if (result.weekStats) {
               renderWeekStats(result.weekStats);
             }
+            applyTodayLog(payload);
             if (result.flexMessage) {
               showCheckinSuccessModal(result.flexMessage, result.message, payload);
             } else {

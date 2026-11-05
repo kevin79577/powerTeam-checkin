@@ -4,9 +4,12 @@
  */
 
 /**
- * 每日 22:00 執行：檢查今日尚未回報名冊並推播提醒
+ * 每日 22:00 執行：檢查今日尚未回報名冊並推播提醒（已依需求取消自動推播）
  */
 function checkDailyPending() {
+  Logger.log('[checkDailyPending] 每日 22:00 自動催繳功能已依需求停用，不發送任何推播訊息。');
+  return;
+
   const timeZone = Session.getScriptTimeZone();
   const todayStr = Utilities.formatDate(new Date(), timeZone, 'yyyy-MM-dd');
   Logger.log(`[checkDailyPending] 開始執行每日打卡催繳檢查: 今日日期=${todayStr}, 時區=${timeZone}`);
@@ -113,9 +116,12 @@ function testDailyPending() {
 }
 
 /**
- * 每週六 11:00 執行：執行本週結算（上週六～本週五）並產出 AI 教練診斷報告
+ * 每週六 11:00 執行：執行本週結算（上週六～本週五）並產出 AI 教練診斷報告（已依需求取消自動推播）
  */
 function executeWeeklySettlement() {
+  Logger.log('[executeWeeklySettlement] 每週六 11:00 自動週結算推播功能已依需求停用，不發送任何推播訊息。');
+  return;
+
   const timeZone = Session.getScriptTimeZone();
   const now = new Date();
   
@@ -204,24 +210,15 @@ function broadcastWeeklyPerformanceToMainGroup(optTargetWeekLabel) {
   const now = new Date();
   Logger.log(`[broadcastWeeklyPerformance] 開始執行大群組週戰報推播，當前時間: ${Utilities.formatDate(now, timeZone, 'yyyy-MM-dd HH:mm:ss')}`);
 
-  // 1. 決定結算週別區間
-  // 週六正式排程執行時：結算剛結束這週（上週六～昨天週五）
-  // 平日手動測試時：若未指定則抓取當前進行中的週別
-  let weekLabel = optTargetWeekLabel;
+  // 1. 決定結算週別區間（依需求：無論何時執行，未指定時一律鎖定剛結束的上一美安週）
+  // 防禦 GAS 觸發器自動傳入的事件物件 (Event Object)
+  const prevWeek = SheetService.getPreviousWeekRange(now);
+  let weekLabel = (typeof optTargetWeekLabel === 'string' && optTargetWeekLabel.trim()) ? optTargetWeekLabel.trim() : null;
   if (!weekLabel) {
-    if (now.getDay() === 6) {
-      // 週六：前推 7 天為上週六，昨天為週五
-      const friDate = new Date(now.getTime() - 24 * 60 * 60 * 1000);
-      const satDate = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
-      weekLabel = `${Utilities.formatDate(satDate, timeZone, 'M/d')}～${Utilities.formatDate(friDate, timeZone, 'M/d')}`;
-    } else {
-      // 平日測試：取得當前週區間
-      const curWeek = SheetService.getCurrentWeekRange(now);
-      weekLabel = curWeek.weekLabel;
-    }
+    weekLabel = prevWeek.weekLabel;
   }
 
-  Logger.log(`[broadcastWeeklyPerformance] 目標週別: ${weekLabel}`);
+  Logger.log(`[broadcastWeeklyPerformance] 目標週別: ${weekLabel} (上一週完整戰報)`);
 
   // 2. 取得本週團隊戰況 (全體成員，排除第 0 組)
   const weekData = SheetService.getTeamPerformanceData('week', weekLabel, 'all');
@@ -248,8 +245,8 @@ function broadcastWeeklyPerformanceToMainGroup(optTargetWeekLabel) {
     };
   });
 
-  // 6. 計算 MUFO 特別榮譽榜（🌟 直接讀取 2026.Q4 試算表數值加總！）
-  const mufoStats = SheetService.getMufoStatsFromQ4Sheet(now);
+  // 6. 計算 MUFO 特別榮譽榜（🌟 直接讀取 2026.Q4 試算表數值加總，以上週結算日為基準）
+  const mufoStats = SheetService.getMufoStatsFromQ4Sheet(prevWeek ? prevWeek.friDate : now);
   const monthMufo = mufoStats.monthMufo;
   const mufo = mufoStats.mufo;
   const mufoBv = mufoStats.mufoBv;
@@ -356,7 +353,9 @@ function broadcastDailyMorningAspiration(optDateStr) {
   const timeZone = Session.getScriptTimeZone();
   const now = new Date();
   const weekdays = ['日', '一', '二', '三', '四', '五', '六'];
-  const dateStr = optDateStr || `${now.getMonth() + 1}/${now.getDate()} (${weekdays[now.getDay()]})`;
+  const dateStr = (typeof optDateStr === 'string' && optDateStr.trim())
+    ? optDateStr.trim()
+    : `${now.getMonth() + 1}/${now.getDate()} (${weekdays[now.getDay()]})`;
 
   const mainGroupId = CONFIG.LINE.MAIN_GROUP_ID;
   Logger.log(`[broadcastDailyMorningAspiration] 開始推播至大群組: ${mainGroupId}, 日期: ${dateStr}`);
@@ -424,23 +423,46 @@ function setupAllTriggers() {
     .everyDays(1)
     .create();
 
-  // 2. 每日 22:00 催繳
-  ScriptApp.newTrigger('checkDailyPending')
-    .timeBased()
-    .atHour(CONFIG.RULES.REMINDER_HOUR || 22)
-    .nearMinute(0)
-    .everyDays(1)
-    .create();
+  // 2. 每日 22:00 催繳（已依需求取消自動推播，節省推播額度）
 
-  // 3. 每週六 10:00 週成績大群推播
-  ScriptApp.newTrigger('broadcastWeeklyPerformanceToMainGroup')
-    .timeBased()
-    .onWeekDay(ScriptApp.WeekDay.SATURDAY)
-    .atHour(CONFIG.RULES.WEEKLY_REPORT_HOUR || 10)
-    .nearMinute(0)
-    .create();
+  // 3. 每週六 10:00/11:00 週結算（已依需求取消自動推播，改由需要時手動/選單執行，保持 0 額度消耗）
 
-  Logger.log('已成功建立定時觸發器：每日 07:00 心中有渴望推播、每日 22:00 催繳、每週六 10:00 大群週戰報');
+  Logger.log('已建立定時觸發器：每日 07:00 心中有渴望推播（已取消每日 22:00 催繳、已取消每週六週結算自動推播）');
+}
+
+/**
+ * 🛠️ 一鍵移除現有的每日 22:00 催繳觸發器
+ * 在 GAS 編輯器上方選擇此函式並點擊執行，即可立刻刪除現有的 22:00 催繳排程！
+ */
+function removeDailyReminderTrigger() {
+  const triggers = ScriptApp.getProjectTriggers();
+  let count = 0;
+  for (let i = 0; i < triggers.length; i++) {
+    if (triggers[i].getHandlerFunction() === 'checkDailyPending') {
+      ScriptApp.deleteTrigger(triggers[i]);
+      count++;
+    }
+  }
+  Logger.log(`已成功移除 ${count} 個每日 22:00 催繳定時觸發器！`);
+  return { success: true, count: count };
+}
+
+/**
+ * 🛠️ 一鍵移除現有的每週六週結算觸發器
+ * 在 GAS 編輯器上方選擇此函式並點擊執行，即可立刻刪除每週六的自動推播排程！
+ */
+function removeWeeklySettlementTrigger() {
+  const triggers = ScriptApp.getProjectTriggers();
+  let count = 0;
+  for (let i = 0; i < triggers.length; i++) {
+    const fn = triggers[i].getHandlerFunction();
+    if (fn === 'executeWeeklySettlement' || fn === 'broadcastWeeklyPerformanceToMainGroup') {
+      ScriptApp.deleteTrigger(triggers[i]);
+      count++;
+    }
+  }
+  Logger.log(`已成功移除 ${count} 個每週六自動週結算定時觸發器！`);
+  return { success: true, count: count };
 }
 
 /**
@@ -468,9 +490,7 @@ function checkAllTriggersStatus() {
   }
 
   const expected = [
-    { fn: 'broadcastDailyMorningAspiration', desc: '每日 07:00 早晚心中有渴望大群推播' },
-    { fn: 'checkDailyPending', desc: '每日 22:00 催繳未打卡夥伴' },
-    { fn: 'broadcastWeeklyPerformanceToMainGroup', desc: '每週六 10:00 大群組推播週成績與 MUFO' }
+    { fn: 'broadcastDailyMorningAspiration', desc: '每日 07:00 早晚心中有渴望大群推播' }
   ];
 
   expected.forEach(exp => {
@@ -481,6 +501,16 @@ function checkAllTriggersStatus() {
       Logger.log(`❌ [未安裝] ${exp.fn} (${exp.desc}) ➔ 需執行 setupAllTriggers 安裝！`);
     }
   });
+
+  const oldPending = triggers.find(t => t.getHandlerFunction() === 'checkDailyPending');
+  if (oldPending) {
+    Logger.log(`⚠️ 偵測到舊的每日 22:00 催繳觸發器仍存在！請執行「removeDailyReminderTrigger」予以刪除。`);
+  }
+
+  const oldSettlement = triggers.find(t => t.getHandlerFunction() === 'executeWeeklySettlement' || t.getHandlerFunction() === 'broadcastWeeklyPerformanceToMainGroup');
+  if (oldSettlement) {
+    Logger.log(`⚠️ 偵測到舊的每週六週結算觸發器仍存在！請執行「removeWeeklySettlementTrigger」予以刪除。`);
+  }
 
   Logger.log('==================================================');
 }

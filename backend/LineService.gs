@@ -83,6 +83,58 @@ const LineService = {
   },
 
   /**
+   * 取得 LINE 使用者暱稱（優先從群組成員 API 取得，其次從個人 Profile 取得）
+   */
+  getUserDisplayName: function(userId, groupId) {
+    const token = CONFIG.LINE.CHANNEL_ACCESS_TOKEN;
+    if (!userId || !token || token.startsWith('YOUR_')) {
+      return '';
+    }
+
+    const headers = { 'Authorization': 'Bearer ' + token };
+
+    // 1. 若在群組中，優先呼叫群組成員資料 API
+    if (groupId) {
+      try {
+        const groupUrl = `https://api.line.me/v2/bot/group/${groupId}/member/${userId}`;
+        const resGroup = UrlFetchApp.fetch(groupUrl, {
+          method: 'get',
+          headers: headers,
+          muteHttpExceptions: true
+        });
+        if (resGroup.getResponseCode() === 200) {
+          const profile = JSON.parse(resGroup.getContentText());
+          if (profile && profile.displayName) {
+            return profile.displayName.trim();
+          }
+        }
+      } catch (e) {
+        Logger.log('[getUserDisplayName Group Error] ' + e.toString());
+      }
+    }
+
+    // 2. 嘗試呼叫個人 Profile API
+    try {
+      const profileUrl = `https://api.line.me/v2/bot/profile/${userId}`;
+      const resProfile = UrlFetchApp.fetch(profileUrl, {
+        method: 'get',
+        headers: headers,
+        muteHttpExceptions: true
+      });
+      if (resProfile.getResponseCode() === 200) {
+        const profile = JSON.parse(resProfile.getContentText());
+        if (profile && profile.displayName) {
+          return profile.displayName.trim();
+        }
+      }
+    } catch (e) {
+      Logger.log('[getUserDisplayName Profile Error] ' + e.toString());
+    }
+
+    return '';
+  },
+
+  /**
    * 查詢本月 LINE Messaging API 推播訊息額度與剩餘量
    */
   getQuotaInfo: function() {
@@ -167,10 +219,33 @@ const LineService = {
    * 建立個人每日打卡 Flex Message 卡片
    */
   buildCheckinFlex: function(p) {
-    const isLate = !!p.isLate;
-    const headerColor = isLate ? '#E67E22' : '#27AE60';
-    const titleText = isLate ? '⏳ Power Team 補打卡' : '🔥 Power Team 每日打卡';
-    const statusBadge = isLate ? '【補打卡】' : '【按表操課】';
+    const isWeekly = !!p.isWeekly;
+    // 嚴格判斷是否為補打卡（支援 boolean、字串）
+    const isLate = !isWeekly && ((typeof p.isLate === 'boolean')
+      ? p.isLate
+      : String(p.isLate || '').includes('補打卡'));
+    const headerColor = isWeekly ? '#0284C7' : (isLate ? '#E67E22' : '#27AE60');
+    const titleText = isWeekly ? '📊 Power Team 本週戰績' : (isLate ? '⏳ Power Team 補打卡' : '🔥 Power Team 每日打卡');
+    const statusBadge = p.statusBadge || (isWeekly ? '【本週打卡】' : (isLate ? '【補打卡】' : '【按表操課】'));
+
+    // 格式化打卡日期為「月/日」（例如：10/8）或本週週期
+    let displayDate = '';
+    if (p.date) {
+      if (isWeekly) {
+        displayDate = String(p.date).trim();
+      } else if (p.date instanceof Date) {
+        const tz = Session.getScriptTimeZone();
+        displayDate = Utilities.formatDate(p.date, tz, 'M/d');
+      } else {
+        const s = String(p.date).trim();
+        const m = s.match(/(?:\d{4}[-/./年])?(\d{1,2})[-/./月](\d{1,2})/);
+        if (m) {
+          displayDate = `${Number(m[1])}/${Number(m[2])}`;
+        } else {
+          displayDate = s;
+        }
+      }
+    }
 
     // 質性內容字串安全處理
     const listNames = p.newListNames ? ` (${p.newListNames})` : '';
@@ -181,7 +256,7 @@ const LineService = {
 
     return {
       type: 'flex',
-      altText: `${statusBadge} ${p.name} 已完成 ${p.date} 打卡！`,
+      altText: `${statusBadge} ${p.name} 已完成 ${displayDate} 打卡！`,
       contents: {
         type: 'bubble',
         size: 'mega',
@@ -214,7 +289,7 @@ const LineService = {
             },
             {
               type: 'text',
-              text: `第 ${p.group} 組 ｜ ${p.date}`, // 下面顯示第幾組和日期
+              text: `第 ${p.group} 組 ｜ ${displayDate}`, // 下面顯示第幾組和月/日 (或本週週期)
               color: '#FFFFFF',
               size: 'xs',
               margin: 'sm'
@@ -227,6 +302,63 @@ const LineService = {
           paddingAll: '16px',
           spacing: 'md',
           contents: [
+            // 區塊 0: 【每日基本功】
+            {
+              type: 'box',
+              layout: 'vertical',
+              spacing: 'xs',
+              contents: [
+                {
+                  type: 'text',
+                  text: '【每日基本功】',
+                  weight: 'bold',
+                  size: 'xs',
+                  color: '#34495E'
+                },
+                {
+                  type: 'box',
+                  layout: 'horizontal',
+                  contents: [
+                    { type: 'text', text: '• 今日已讀過目標聲明', size: 'xs', color: '#555555', flex: 3 },
+                    {
+                      type: 'text',
+                      text: isWeekly
+                        ? `${p.readGoal || 0} 天 ` + ((p.readGoal || 0) >= 5 ? '✔' : '✘')
+                        : (p.readGoal ? '已讀 ' : '未讀 ') + `(週${w.readGoal != null ? w.readGoal : (p.readGoal ? 1 : 0)}) ` + (p.readGoal ? '✔' : '✘'),
+                      size: 'xs',
+                      align: 'end',
+                      weight: 'bold',
+                      flex: 2,
+                      color: isWeekly
+                        ? ((p.readGoal || 0) >= 5 ? '#27AE60' : '#E74C3C')
+                        : (p.readGoal ? '#27AE60' : '#E74C3C')
+                    }
+                  ]
+                },
+                {
+                  type: 'box',
+                  layout: 'horizontal',
+                  contents: [
+                    { type: 'text', text: '• 今日已聽至少15分鐘錄音檔', size: 'xs', color: '#555555', flex: 3 },
+                    {
+                      type: 'text',
+                      text: isWeekly
+                        ? `${p.listenAudio || 0} 天 ` + ((p.listenAudio || 0) >= 5 ? '✔' : '✘')
+                        : (p.listenAudio ? '已聽 ' : '未聽 ') + `(週${w.listenAudio != null ? w.listenAudio : (p.listenAudio ? 1 : 0)}) ` + (p.listenAudio ? '✔' : '✘'),
+                      size: 'xs',
+                      align: 'end',
+                      weight: 'bold',
+                      flex: 2,
+                      color: isWeekly
+                        ? ((p.listenAudio || 0) >= 5 ? '#27AE60' : '#E74C3C')
+                        : (p.listenAudio ? '#27AE60' : '#E74C3C')
+                    }
+                  ]
+                }
+              ]
+            },
+            { type: 'separator', color: '#F0F0F0' },
+
             // 區塊 1: 【拓展人脈】
             {
               type: 'box',
@@ -247,11 +379,15 @@ const LineService = {
                     { type: 'text', text: '⭐ 新增名單 (目標10)', size: 'xs', weight: 'bold', color: '#B7791F' },
                     {
                       type: 'text',
-                      text: `${p.newListCount || 0} 位 (週${w.newListCount != null ? w.newListCount : (p.newListCount || 0)}) ` + ((p.newListCount || 0) >= 1 ? '✔' : '✘'),
+                      text: isWeekly
+                        ? `${p.newListCount || 0} 位 ` + ((p.newListCount || 0) >= 10 ? '✔' : '✘')
+                        : `${p.newListCount || 0} 位 (週${w.newListCount != null ? w.newListCount : (p.newListCount || 0)}) ` + ((p.newListCount || 0) >= 1 ? '✔' : '✘'),
                       size: 'xs',
                       align: 'end',
                       weight: 'bold',
-                      color: (p.newListCount || 0) >= 1 ? '#27AE60' : '#E74C3C'
+                      color: isWeekly
+                        ? ((p.newListCount || 0) >= 10 ? '#27AE60' : '#E74C3C')
+                        : ((p.newListCount || 0) >= 1 ? '#27AE60' : '#E74C3C')
                     }
                   ]
                 },
@@ -288,7 +424,9 @@ const LineService = {
                     { type: 'text', text: '• 潛在人選 (目標3)', size: 'xs', color: '#666666' },
                     {
                       type: 'text',
-                      text: `${p.trustBuilding || 0} 位 (週${w.trustBuilding != null ? w.trustBuilding : (p.trustBuilding || 0)}) ` + ((p.trustBuilding || 0) >= 3 ? '✔' : '✘'),
+                      text: isWeekly
+                        ? `${p.trustBuilding || 0} 位 ` + ((p.trustBuilding || 0) >= 3 ? '✔' : '✘')
+                        : `${p.trustBuilding || 0} 位 (週${w.trustBuilding != null ? w.trustBuilding : (p.trustBuilding || 0)}) ` + ((p.trustBuilding || 0) >= 3 ? '✔' : '✘'),
                       size: 'xs',
                       align: 'end',
                       weight: 'bold',
@@ -298,7 +436,7 @@ const LineService = {
                 },
                 p.trustBuildingNames ? {
                   type: 'text',
-                  text: `對象：${p.trustBuildingNames}`,
+                  text: `潛在名單：${p.trustBuildingNames}`,
                   size: 'xxs',
                   color: '#1E3A8A',
                   style: 'italic',
@@ -312,7 +450,9 @@ const LineService = {
                     { type: 'text', text: '• 顧客 (目標3)', size: 'xs', color: '#666666' },
                     {
                       type: 'text',
-                      text: `${p.followUp || 0} 位 (週${w.followUp != null ? w.followUp : (p.followUp || 0)}) ` + ((p.followUp || 0) >= 3 ? '✔' : '✘'),
+                      text: isWeekly
+                        ? `${p.followUp || 0} 位 ` + ((p.followUp || 0) >= 3 ? '✔' : '✘')
+                        : `${p.followUp || 0} 位 (週${w.followUp != null ? w.followUp : (p.followUp || 0)}) ` + ((p.followUp || 0) >= 3 ? '✔' : '✘'),
                       size: 'xs',
                       align: 'end',
                       weight: 'bold',
@@ -322,7 +462,7 @@ const LineService = {
                 },
                 p.followUpNames ? {
                   type: 'text',
-                  text: `對象：${p.followUpNames}`,
+                  text: `跟進名單：${p.followUpNames}`,
                   size: 'xxs',
                   color: '#1E3A8A',
                   style: 'italic',
@@ -336,11 +476,15 @@ const LineService = {
                     { type: 'text', text: '⭐ 排約 (4次，2美安)', size: 'xs', weight: 'bold', color: '#B7791F' },
                     {
                       type: 'text',
-                      text: `${p.meetingScheduled || 0} 次 (週${w.meetingScheduled != null ? w.meetingScheduled : (p.meetingScheduled || 0)}) ` + ((p.meetingScheduled || 0) >= 1 ? '✔' : '✘'),
+                      text: isWeekly
+                        ? `${p.meetingScheduled || 0} 次 ` + ((p.meetingScheduled || 0) >= 4 ? '✔' : '✘')
+                        : `${p.meetingScheduled || 0} 次 (週${w.meetingScheduled != null ? w.meetingScheduled : (p.meetingScheduled || 0)}) ` + ((p.meetingScheduled || 0) >= 1 ? '✔' : '✘'),
                       size: 'xs',
                       align: 'end',
                       weight: 'bold',
-                      color: (p.meetingScheduled || 0) >= 1 ? '#27AE60' : '#E74C3C'
+                      color: isWeekly
+                        ? ((p.meetingScheduled || 0) >= 4 ? '#27AE60' : '#E74C3C')
+                        : ((p.meetingScheduled || 0) >= 1 ? '#27AE60' : '#E74C3C')
                     }
                   ]
                 }
@@ -368,7 +512,9 @@ const LineService = {
                     { type: 'text', text: '• 一訪', size: 'xs', color: '#666666' },
                     {
                       type: 'text',
-                      text: `${p.meetingFirst || 0} 次 (週${w.meetingFirst != null ? w.meetingFirst : (p.meetingFirst || 0)}) ` + ((p.meetingFirst || 0) >= 1 ? '✔' : '✘'),
+                      text: isWeekly
+                        ? `${p.meetingFirst || 0} 次 ` + ((p.meetingFirst || 0) >= 1 ? '✔' : '✘')
+                        : `${p.meetingFirst || 0} 次 (週${w.meetingFirst != null ? w.meetingFirst : (p.meetingFirst || 0)}) ` + ((p.meetingFirst || 0) >= 1 ? '✔' : '✘'),
                       size: 'xs',
                       align: 'end',
                       weight: 'bold',
@@ -376,6 +522,15 @@ const LineService = {
                     }
                   ]
                 },
+                p.meetingFirstNames ? {
+                  type: 'text',
+                  text: `一訪名單：${p.meetingFirstNames}`,
+                  size: 'xxs',
+                  color: '#1E3A8A',
+                  style: 'italic',
+                  wrap: true,
+                  margin: 'xs'
+                } : null,
                 {
                   type: 'box',
                   layout: 'horizontal',
@@ -383,14 +538,27 @@ const LineService = {
                     { type: 'text', text: '• 美安面', size: 'xs', color: '#666666' },
                     {
                       type: 'text',
-                      text: `${p.meetingMa || 0} 次 (週${w.meetingMa != null ? w.meetingMa : (p.meetingMa || 0)}) ` + ((p.meetingMa || 0) >= 1 ? '✔' : '✘'),
+                      text: isWeekly
+                        ? `${p.meetingMa || 0} 次 ` + ((p.meetingMa || 0) >= 2 ? '✔' : '✘')
+                        : `${p.meetingMa || 0} 次 (週${w.meetingMa != null ? w.meetingMa : (p.meetingMa || 0)}) ` + ((p.meetingMa || 0) >= 1 ? '✔' : '✘'),
                       size: 'xs',
                       align: 'end',
                       weight: 'bold',
-                      color: (p.meetingMa || 0) >= 1 ? '#27AE60' : '#E74C3C'
+                      color: isWeekly
+                        ? ((p.meetingMa || 0) >= 2 ? '#27AE60' : '#E74C3C')
+                        : ((p.meetingMa || 0) >= 1 ? '#27AE60' : '#E74C3C')
                     }
                   ]
                 },
+                p.meetingMaNames ? {
+                  type: 'text',
+                  text: `美安會面名單：${p.meetingMaNames}`,
+                  size: 'xxs',
+                  color: '#1E3A8A',
+                  style: 'italic',
+                  wrap: true,
+                  margin: 'xs'
+                } : null,
                 {
                   type: 'box',
                   layout: 'horizontal',
@@ -398,11 +566,15 @@ const LineService = {
                     { type: 'text', text: '⭐ 會面 (4次，2美安)', size: 'xs', weight: 'bold', color: '#B7791F' },
                     {
                       type: 'text',
-                      text: `${(Number(p.meetingFirst) || 0) + (Number(p.meetingMa) || 0)} 次 (週${w.meetingTotal != null ? w.meetingTotal : ((Number(p.meetingFirst) || 0) + (Number(p.meetingMa) || 0))}) ` + (((Number(p.meetingFirst) || 0) + (Number(p.meetingMa) || 0)) >= 1 ? '✔' : '✘'),
+                      text: isWeekly
+                        ? `${(Number(p.meetingFirst) || 0) + (Number(p.meetingMa) || 0)} 次 ` + (((Number(p.meetingFirst) || 0) + (Number(p.meetingMa) || 0)) >= 4 ? '✔' : '✘')
+                        : `${(Number(p.meetingFirst) || 0) + (Number(p.meetingMa) || 0)} 次 (週${w.meetingTotal != null ? w.meetingTotal : ((Number(p.meetingFirst) || 0) + (Number(p.meetingMa) || 0))}) ` + (((Number(p.meetingFirst) || 0) + (Number(p.meetingMa) || 0)) >= 1 ? '✔' : '✘'),
                       size: 'xs',
                       align: 'end',
                       weight: 'bold',
-                      color: ((Number(p.meetingFirst) || 0) + (Number(p.meetingMa) || 0)) >= 1 ? '#27AE60' : '#E74C3C'
+                      color: isWeekly
+                        ? (((Number(p.meetingFirst) || 0) + (Number(p.meetingMa) || 0)) >= 4 ? '#27AE60' : '#E74C3C')
+                        : (((Number(p.meetingFirst) || 0) + (Number(p.meetingMa) || 0)) >= 1 ? '#27AE60' : '#E74C3C')
                     }
                   ]
                 },
@@ -439,7 +611,9 @@ const LineService = {
                     { type: 'text', text: '⭐ 新增顧客', size: 'xs', color: '#555555' },
                     {
                       type: 'text',
-                      text: `${p.newCustomer || 0} 位 (週${w.newCustomer != null ? w.newCustomer : (p.newCustomer || 0)}) ` + ((p.newCustomer || 0) > 0 ? '✔' : '✘'),
+                      text: isWeekly
+                        ? `${p.newCustomer || 0} 位 ` + ((p.newCustomer || 0) > 0 ? '✔' : '✘')
+                        : `${p.newCustomer || 0} 位 (週${w.newCustomer != null ? w.newCustomer : (p.newCustomer || 0)}) ` + ((p.newCustomer || 0) > 0 ? '✔' : '✘'),
                       size: 'xs',
                       align: 'end',
                       weight: 'bold',
@@ -454,7 +628,9 @@ const LineService = {
                     { type: 'text', text: '⭐ 顧客回購', size: 'xs', color: '#555555' },
                     {
                       type: 'text',
-                      text: `${p.repeatCustomer || 0} 次 (週${w.repeatCustomer != null ? w.repeatCustomer : (p.repeatCustomer || 0)}) ` + ((p.repeatCustomer || 0) > 0 ? '✔' : '✘'),
+                      text: isWeekly
+                        ? `${p.repeatCustomer || 0} 次 ` + ((p.repeatCustomer || 0) > 0 ? '✔' : '✘')
+                        : `${p.repeatCustomer || 0} 次 (週${w.repeatCustomer != null ? w.repeatCustomer : (p.repeatCustomer || 0)}) ` + ((p.repeatCustomer || 0) > 0 ? '✔' : '✘'),
                       size: 'xs',
                       align: 'end',
                       weight: 'bold',
@@ -469,7 +645,9 @@ const LineService = {
                     { type: 'text', text: '⭐ 零售利潤', size: 'xs', color: '#555555' },
                     {
                       type: 'text',
-                      text: `$${p.cashProfit || 0} (週$${w.cashProfit != null ? w.cashProfit : (p.cashProfit || 0)}) ` + ((p.cashProfit || 0) > 0 ? '✔' : '✘'),
+                      text: isWeekly
+                        ? `$${p.cashProfit || 0} ` + ((p.cashProfit || 0) > 0 ? '✔' : '✘')
+                        : `$${p.cashProfit || 0} (週$${w.cashProfit != null ? w.cashProfit : (p.cashProfit || 0)}) ` + ((p.cashProfit || 0) > 0 ? '✔' : '✘'),
                       size: 'xs',
                       align: 'end',
                       weight: 'bold',
@@ -484,7 +662,9 @@ const LineService = {
                     { type: 'text', text: '⭐ 產生 BV', size: 'xs', color: '#555555' },
                     {
                       type: 'text',
-                      text: `${p.bv || 0} BV (週${w.bv != null ? w.bv : (p.bv || 0)}BV) ` + ((p.bv || 0) > 0 ? '✔' : '✘'),
+                      text: isWeekly
+                        ? `${p.bv || 0} BV ` + ((p.bv || 0) > 0 ? '✔' : '✘')
+                        : `${p.bv || 0} BV (週${w.bv != null ? w.bv : (p.bv || 0)}BV) ` + ((p.bv || 0) > 0 ? '✔' : '✘'),
                       size: 'xs',
                       align: 'end',
                       weight: 'bold',
@@ -499,7 +679,9 @@ const LineService = {
                     { type: 'text', text: '⭐ 賣票張數', size: 'xs', color: '#555555' },
                     {
                       type: 'text',
-                      text: `${p.tickets || 0} 張 (週${w.tickets != null ? w.tickets : (p.tickets || 0)}) ` + ((p.tickets || 0) > 0 ? '✔' : '✘'),
+                      text: isWeekly
+                        ? `${p.tickets || 0} 張 ` + ((p.tickets || 0) > 0 ? '✔' : '✘')
+                        : `${p.tickets || 0} 張 (週${w.tickets != null ? w.tickets : (p.tickets || 0)}) ` + ((p.tickets || 0) > 0 ? '✔' : '✘'),
                       size: 'xs',
                       align: 'end',
                       weight: 'bold',
@@ -514,11 +696,30 @@ const LineService = {
                     { type: 'text', text: '⭐ 展示計劃 (SHOW)', size: 'xs', color: '#555555' },
                     {
                       type: 'text',
-                      text: `${p.meetingShow || 0} 次 (週${w.meetingShow != null ? w.meetingShow : (p.meetingShow || 0)}) ` + ((p.meetingShow || 0) > 0 ? '✔' : '✘'),
+                      text: isWeekly
+                        ? `${p.meetingShow || 0} 次 ` + ((p.meetingShow || 0) > 0 ? '✔' : '✘')
+                        : `${p.meetingShow || 0} 次 (週${w.meetingShow != null ? w.meetingShow : (p.meetingShow || 0)}) ` + ((p.meetingShow || 0) > 0 ? '✔' : '✘'),
                       size: 'xs',
                       align: 'end',
                       weight: 'bold',
                       color: (p.meetingShow || 0) > 0 ? '#27AE60' : '#E74C3C'
+                    }
+                  ]
+                },
+                {
+                  type: 'box',
+                  layout: 'horizontal',
+                  contents: [
+                    { type: 'text', text: '⭐ 推薦店主 (招募)', size: 'xs', color: '#555555' },
+                    {
+                      type: 'text',
+                      text: isWeekly
+                        ? `${p.sponsor || 0} 位 ` + ((p.sponsor || 0) > 0 ? '✔' : '✘')
+                        : `${p.sponsor || 0} 位 (週${w.sponsor != null ? w.sponsor : (p.sponsor || 0)}) ` + ((p.sponsor || 0) > 0 ? '✔' : '✘'),
+                      size: 'xs',
+                      align: 'end',
+                      weight: 'bold',
+                      color: (p.sponsor || 0) > 0 ? '#27AE60' : '#E74C3C'
                     }
                   ]
                 }
@@ -530,15 +731,28 @@ const LineService = {
           type: 'box',
           layout: 'vertical',
           backgroundColor: '#F8F9F9',
-          paddingAll: '10px',
+          paddingAll: '12px',
+          spacing: 'sm',
           contents: [
             {
+              type: 'button',
+              style: 'primary',
+              color: isWeekly ? '#0284C7' : '#059669',
+              height: 'sm',
+              action: {
+                type: 'postback',
+                label: isWeekly ? '📊 我也要送出本週打卡' : '📢 我也要送出今日打卡',
+                data: isWeekly ? 'action=send_weekly_checkin_card' : 'action=send_today_checkin_card'
+              }
+            },
+            {
               type: 'text',
-              text: '💪 持續按表操課，邁向 MUFO 挑戰目標！',
+              text: isWeekly ? '💪 持續按表操課，本週戰績邁向 MUFO 挑戰目標！' : '💪 持續按表操課，邁向 MUFO 挑戰目標！',
               size: 'xxs',
               align: 'center',
               color: '#7F8C8D',
-              weight: 'bold'
+              weight: 'bold',
+              margin: 'xs'
             }
           ]
         }
@@ -551,6 +765,9 @@ const LineService = {
    */
   sendReminderCard: function(groupId, groupNum, pendingNames) {
     if (!pendingNames || pendingNames.length === 0) return;
+
+    const liffId = CONFIG.LINE.LIFF_ID && !CONFIG.LINE.LIFF_ID.startsWith('YOUR_') ? CONFIG.LINE.LIFF_ID : '2011770495-NCS3BRFa';
+    const checkinUrl = `https://liff.line.me/${liffId}?page=checkin`;
 
     const flexMsg = {
       type: 'flex',
@@ -611,7 +828,7 @@ const LineService = {
               action: {
                 type: 'uri',
                 label: '📝 立即前往每日打卡',
-                uri: 'https://liff.line.me/2011770495-NCS3BRFa'
+                uri: checkinUrl
               }
             }
           ]
@@ -648,8 +865,7 @@ const LineService = {
               text: '⚡ POWER TEAM 戰隊行動中心',
               color: '#38BDF8',
               weight: 'bold',
-              size: 'xxs',
-              letterSpacing: '1px'
+              size: 'xxs'
             },
             {
               type: 'text',
@@ -805,6 +1021,272 @@ const LineService = {
   },
 
   /**
+   * 📢 建立「今日打卡」專屬選單（單一按鈕：我要送出今日打卡）
+   * 觸發指令：/打卡
+   */
+  buildTodayCheckinMenuFlex: function(senderName) {
+    const subText = '點擊下方按鈕，送出今日打卡卡片：';
+
+    return {
+      type: 'flex',
+      altText: '📢 今日打卡選單',
+      contents: {
+        type: 'bubble',
+        size: 'mega',
+        header: {
+          type: 'box',
+          layout: 'vertical',
+          backgroundColor: '#0F172A',
+          paddingAll: '16px',
+          contents: [
+            {
+              type: 'text',
+              text: '⚡ POWER TEAM 每日行動',
+              color: '#38BDF8',
+              weight: 'bold',
+              size: 'xs'
+            },
+            {
+              type: 'text',
+              text: '📢 今日打卡',
+              color: '#FFFFFF',
+              weight: 'bold',
+              size: 'lg',
+              margin: 'xs'
+            }
+          ]
+        },
+        body: {
+          type: 'box',
+          layout: 'vertical',
+          spacing: 'md',
+          paddingAll: '16px',
+          contents: [
+            {
+              type: 'text',
+              text: subText,
+              size: 'sm',
+              color: '#475569',
+              wrap: true
+            },
+            {
+              type: 'button',
+              style: 'primary',
+              color: '#059669',
+              height: 'md',
+              action: {
+                type: 'postback',
+                label: '我要送出今日打卡',
+                data: 'action=send_today_checkin_card'
+              }
+            }
+          ]
+        }
+      }
+    };
+  },
+
+  /**
+   * 📊 建立「本週打卡」專屬選單（單一按鈕：我要送出本週行動總成績）
+   * 觸發指令：/本週打卡
+   */
+  buildWeeklyCheckinMenuFlex: function(senderName) {
+    const subText = '點擊下方按鈕公告本週行動總成績：';
+
+    return {
+      type: 'flex',
+      altText: '📊 本週行動總成績選單',
+      contents: {
+        type: 'bubble',
+        size: 'mega',
+        header: {
+          type: 'box',
+          layout: 'vertical',
+          backgroundColor: '#0F172A',
+          paddingAll: '16px',
+          contents: [
+            {
+              type: 'text',
+              text: '⚡ POWER TEAM 本週行動',
+              color: '#38BDF8',
+              weight: 'bold',
+              size: 'xs'
+            },
+            {
+              type: 'text',
+              text: '📊 本週行動總成績',
+              color: '#FFFFFF',
+              weight: 'bold',
+              size: 'lg',
+              margin: 'xs'
+            }
+          ]
+        },
+        body: {
+          type: 'box',
+          layout: 'vertical',
+          spacing: 'md',
+          paddingAll: '16px',
+          contents: [
+            {
+              type: 'text',
+              text: subText,
+              size: 'sm',
+              color: '#475569',
+              wrap: true
+            },
+            {
+              type: 'button',
+              style: 'primary',
+              color: '#0284C7',
+              height: 'md',
+              action: {
+                type: 'postback',
+                label: '我要送出本週行動總成績',
+                data: 'action=send_weekly_checkin_card'
+              }
+            }
+          ]
+        }
+      }
+    };
+  },
+
+  /**
+   * ⏰ 建立「提醒打卡」專屬選單（單一按鈕）
+   * 觸發指令：/提醒打卡
+   */
+  buildReminderMenuFlex: function(senderName) {
+    const subText = '點擊下方按鈕，提醒本組今日尚未打卡的夥伴：';
+
+    return {
+      type: 'flex',
+      altText: '⏰ 提醒打卡選單',
+      contents: {
+        type: 'bubble',
+        size: 'mega',
+        header: {
+          type: 'box',
+          layout: 'vertical',
+          backgroundColor: '#0F172A',
+          paddingAll: '16px',
+          contents: [
+            {
+              type: 'text',
+              text: '⚡ POWER TEAM 戰隊提醒',
+              color: '#F87171',
+              weight: 'bold',
+              size: 'xs'
+            },
+            {
+              type: 'text',
+              text: '⏰ 提醒打卡',
+              color: '#FFFFFF',
+              weight: 'bold',
+              size: 'lg',
+              margin: 'xs'
+            }
+          ]
+        },
+        body: {
+          type: 'box',
+          layout: 'vertical',
+          spacing: 'md',
+          paddingAll: '16px',
+          contents: [
+            {
+              type: 'text',
+              text: subText,
+              size: 'sm',
+              color: '#475569',
+              wrap: true
+            },
+            {
+              type: 'button',
+              style: 'primary',
+              color: '#DC2626',
+              height: 'md',
+              action: {
+                type: 'postback',
+                label: '⏰ 提醒打卡',
+                data: 'action=remind_group_pending'
+              }
+            }
+          ]
+        }
+      }
+    };
+  },
+
+  /**
+   * 🏆 建立「週覆盤」專屬選單（單一按鈕）
+   * 觸發指令：/週覆盤
+   */
+  buildWeeklyReviewMenuFlex: function(senderName) {
+    const subText = senderName
+      ? `嗨 ${senderName}，點擊下方按鈕，立即發布本週覆盤戰報卡片：`
+      : '點擊下方按鈕，立即發布本週覆盤戰報卡片：';
+
+    return {
+      type: 'flex',
+      altText: '🏆 本週覆盤選單',
+      contents: {
+        type: 'bubble',
+        size: 'mega',
+        header: {
+          type: 'box',
+          layout: 'vertical',
+          backgroundColor: '#0F172A',
+          paddingAll: '16px',
+          contents: [
+            {
+              type: 'text',
+              text: '⚡ POWER TEAM 戰隊覆盤',
+              color: '#A78BFA',
+              weight: 'bold',
+              size: 'xs'
+            },
+            {
+              type: 'text',
+              text: '🏆 本週覆盤',
+              color: '#FFFFFF',
+              weight: 'bold',
+              size: 'lg',
+              margin: 'xs'
+            }
+          ]
+        },
+        body: {
+          type: 'box',
+          layout: 'vertical',
+          spacing: 'md',
+          paddingAll: '16px',
+          contents: [
+            {
+              type: 'text',
+              text: subText,
+              size: 'sm',
+              color: '#475569',
+              wrap: true
+            },
+            {
+              type: 'button',
+              style: 'primary',
+              color: '#7C3AED',
+              height: 'md',
+              action: {
+                type: 'postback',
+                label: '🏆 執行本週覆盤',
+                data: 'action=execute_weekly_review'
+              }
+            }
+          ]
+        }
+      }
+    };
+  },
+
+  /**
    * 🎯 建立 Tag 機器人專屬互動選單 (6 大功能按鈕，使用者點選完全不丟出文字)
    */
   buildTagMenuFlex: function(senderName) {
@@ -830,8 +1312,7 @@ const LineService = {
               text: '⚡ POWER TEAM 戰隊行動中心',
               color: '#38BDF8',
               weight: 'bold',
-              size: 'xs',
-              letterSpacing: '1px'
+              size: 'xs'
             },
             {
               type: 'text',
@@ -864,8 +1345,8 @@ const LineService = {
             // 2. 丟出個人今日打卡flex卡片
             {
               type: 'button',
-              style: 'secondary',
-              color: '#EFF6FF',
+              style: 'primary',
+              color: '#059669',
               height: 'sm',
               action: {
                 type: 'postback',
@@ -876,8 +1357,8 @@ const LineService = {
             // 3. 列出個人本週總成績
             {
               type: 'button',
-              style: 'secondary',
-              color: '#F8FAFC',
+              style: 'primary',
+              color: '#0284C7',
               height: 'sm',
               action: {
                 type: 'postback',
@@ -888,8 +1369,8 @@ const LineService = {
             // 4. 執行使用者該組提醒今日未打卡的人
             {
               type: 'button',
-              style: 'secondary',
-              color: '#FEF2F2',
+              style: 'primary',
+              color: '#DC2626',
               height: 'sm',
               action: {
                 type: 'postback',
@@ -900,8 +1381,8 @@ const LineService = {
             // 5. 丟出目標宣言flex卡片
             {
               type: 'button',
-              style: 'secondary',
-              color: '#FFFBEB',
+              style: 'primary',
+              color: '#D97706',
               height: 'sm',
               action: {
                 type: 'postback',
@@ -912,8 +1393,8 @@ const LineService = {
             // 6. 執行本週覆盤
             {
               type: 'button',
-              style: 'secondary',
-              color: '#F0FDF4',
+              style: 'primary',
+              color: '#7C3AED',
               height: 'sm',
               action: {
                 type: 'postback',
@@ -1082,10 +1563,9 @@ const LineService = {
   /**
    * ⏰ 建立小組催繳提醒 Flex 卡片
    */
-  buildReminderFlexCard: function(groupNum, pendingNames, requesterName) {
+  buildReminderFlexCard: function(groupNum, pendingNames) {
     const liffId = CONFIG.LINE.LIFF_ID && !CONFIG.LINE.LIFF_ID.startsWith('YOUR_') ? CONFIG.LINE.LIFF_ID : '';
     const checkinUrl = liffId ? `https://liff.line.me/${liffId}?page=checkin` : 'https://line.me';
-    const subTitle = requesterName ? `（由夥伴 ${requesterName} 發起提醒）` : '';
 
     return {
       type: 'flex',
@@ -1108,7 +1588,7 @@ const LineService = {
             },
             {
               type: 'text',
-              text: `截止時間 23:00 ${subTitle}`,
+              text: '截止時間 23:00（逾時將計入補打卡）',
               color: '#FECACA',
               size: 'xxs',
               margin: 'xs'
@@ -1364,10 +1844,13 @@ const LineService = {
     let text = `🏆【Power Team 週戰報】結算公佈！\n`;
     text += `📅 統計週期：${data.weekLabel}\n`;
     text += `━━━━━━━━━━━━━━━━━━\n`;
-    text += `📊 全隊本週總戰果：\n`;
+    text += `📊 本週戰報儀表板：\n`;
+    text += ` • 購買人數：${s.totalBuyers || 0} 位\n`;
+    text += ` • 零售利潤：$${(s.totalRetailProfit || 0).toLocaleString()} 元\n`;
     text += ` • 總產生 BV：${(s.totalBv || 0).toLocaleString()} BV\n`;
-    text += ` • 總排約會面：${s.totalMeetings || 0} 場\n`;
-    text += ` • 總新增名單：${s.totalNewList || 0} 位\n`;
+    text += ` • 賣票張數：${s.totalTickets || 0} 張\n`;
+    text += ` • 展示計劃：${s.totalShows || 0} 場 (SHOW)\n`;
+    text += ` • 招募人數：${s.totalSponsors || 0} 位\n`;
     text += ` • 全員打卡率：${s.checkinRate || '0%'} (${s.activeMembers || 0}/${s.totalMembers || 0} 人)\n`;
 
     if (groups.length > 0) {
@@ -1377,39 +1860,18 @@ const LineService = {
       });
     }
 
-    text += `\n👑 本週榮譽風雲榜 TOP 3：\n`;
-    // BV TOP 3
-    text += `💎【BV 業績榜】\n`;
-    if (r.topBv && r.topBv.length > 0) {
-      const medals = ['🥇', '🥈', '🥉'];
-      r.topBv.forEach((m, idx) => {
-        text += ` ${medals[idx] || '•'} ${m.name} (第${m.group}組)：${m.value.toLocaleString()} BV\n`;
-      });
-    } else {
-      text += ` • 暫無產生\n`;
-    }
+    // 榮譽風雲榜 (優先採用本季累計，若無則採用本週)
+    const qRankings = data.quarterRankings || r;
+    text += `\n👑 本季榮譽風雲榜：\n`;
+    const qBv = (qRankings.topBv && qRankings.topBv[0]) ? qRankings.topBv[0] : null;
+    const qRetail = (qRankings.topRetail && qRankings.topRetail[0]) ? qRankings.topRetail[0] : null;
+    const qTickets = (qRankings.topTickets && qRankings.topTickets[0]) ? qRankings.topTickets[0] : null;
+    const qSponsors = (qRankings.topSponsors && qRankings.topSponsors[0]) ? qRankings.topSponsors[0] : null;
 
-    // 會面 TOP 3
-    text += `🏃‍♂️【行動先鋒 (會面)】\n`;
-    if (r.topMeetings && r.topMeetings.length > 0) {
-      const medals = ['🥇', '🥈', '🥉'];
-      r.topMeetings.forEach((m, idx) => {
-        text += ` ${medals[idx] || '•'} ${m.name} (第${m.group}組)：${m.value} 場\n`;
-      });
-    } else {
-      text += ` • 暫無產生\n`;
-    }
-
-    // 名單 TOP 3
-    text += `🌟【人脈拓展 (名單)】\n`;
-    if (r.topNewList && r.topNewList.length > 0) {
-      const medals = ['🥇', '🥈', '🥉'];
-      r.topNewList.forEach((m, idx) => {
-        text += ` ${medals[idx] || '•'} ${m.name} (第${m.group}組)：${m.value} 位\n`;
-      });
-    } else {
-      text += ` • 暫無產生\n`;
-    }
+    text += `💎【BV王】：${qBv ? `${qBv.name} (第${qBv.group}組) - ${qBv.sub}` : '衝刺中'}\n`;
+    text += `🛍️【零售王 (客數最多)】：${qRetail ? `${qRetail.name} (第${qRetail.group}組) - ${qRetail.sub}` : '衝刺中'}\n`;
+    text += `🎟️【賣票王】：${qTickets ? `${qTickets.name} (第${qTickets.group}組) - ${qTickets.sub}` : '衝刺中'}\n`;
+    text += `🤝【招募王】：${qSponsors ? `${qSponsors.name} (第${qSponsors.group}組) - ${qSponsors.sub}` : '衝刺中'}\n`;
 
     // 🎯 特別榮譽達標榜 (無人達成則完全不輸出)
     const hasMufo = h.mufo && h.mufo.length > 0;
@@ -1485,9 +1947,12 @@ const LineService = {
       ? `https://liff.line.me/${CONFIG.LINE.LIFF_ID}?page=leaderboard`
       : 'https://line.me';
 
-    const topBv = (r.topBv && r.topBv[0]) ? `${r.topBv[0].name} (${r.topBv[0].value.toLocaleString()} BV)` : '衝刺中';
-    const topMeet = (r.topMeetings && r.topMeetings[0]) ? `${r.topMeetings[0].name} (${r.topMeetings[0].value} 場)` : '衝刺中';
-    const topList = (r.topNewList && r.topNewList[0]) ? `${r.topNewList[0].name} (${r.topNewList[0].value} 位)` : '衝刺中';
+    const topBv = (r.topBv && r.topBv[0]) ? `${r.topBv[0].name} (${r.topBv[0].sub || ((Number(r.topBv[0].value) || 0).toLocaleString() + ' BV')})` : '衝刺中';
+    const qRankings = data.quarterRankings || r;
+    const qBv = (qRankings.topBv && qRankings.topBv[0]) ? `${qRankings.topBv[0].name} (${qRankings.topBv[0].sub || ((Number(qRankings.topBv[0].value) || 0).toLocaleString() + ' BV')})` : '衝刺中';
+    const qRetail = (qRankings.topRetail && qRankings.topRetail[0]) ? `${qRankings.topRetail[0].name} (${qRankings.topRetail[0].sub || (qRankings.topRetail[0].value + ' 位')})` : '衝刺中';
+    const qTickets = (qRankings.topTickets && qRankings.topTickets[0]) ? `${qRankings.topTickets[0].name} (${qRankings.topTickets[0].sub || (qRankings.topTickets[0].value + ' 張')})` : '衝刺中';
+    const qSponsors = (qRankings.topSponsors && qRankings.topSponsors[0]) ? `${qRankings.topSponsors[0].name} (${qRankings.topSponsors[0].sub || (qRankings.topSponsors[0].value + ' 位')})` : '衝刺中';
 
     // 檢查是否有任何榮譽達成
     const hasMufo = h.mufo && h.mufo.length > 0;
@@ -1495,7 +1960,7 @@ const LineService = {
     const hasMonthMufo = h.monthMufo && h.monthMufo.length > 0;
 
     const bodyContents = [
-      // 1. 本週核心 KPI 2x2 矩陣
+      // 1. 本週戰報儀表板 (6 大指標 + 打卡率)
       {
         type: 'box',
         layout: 'vertical',
@@ -1513,8 +1978,8 @@ const LineService = {
                 layout: 'vertical',
                 flex: 1,
                 contents: [
-                  { type: 'text', text: '💎 本週產生 BV', size: 'xxs', color: '#64748B', weight: 'bold' },
-                  { type: 'text', text: `${(s.totalBv || 0).toLocaleString()} BV`, size: 'sm', color: '#1E293B', weight: 'bold' }
+                  { type: 'text', text: '👥 購買人數', size: 'xxs', color: '#64748B', weight: 'bold' },
+                  { type: 'text', text: `${s.totalBuyers || 0} 位`, size: 'sm', color: '#0284C7', weight: 'bold' }
                 ]
               },
               {
@@ -1522,8 +1987,17 @@ const LineService = {
                 layout: 'vertical',
                 flex: 1,
                 contents: [
-                  { type: 'text', text: '🤝 排約與會面', size: 'xxs', color: '#64748B', weight: 'bold' },
-                  { type: 'text', text: `${s.totalMeetings || 0} 場`, size: 'sm', color: '#1E293B', weight: 'bold' }
+                  { type: 'text', text: '💰 零售利潤', size: 'xxs', color: '#64748B', weight: 'bold' },
+                  { type: 'text', text: `$${(s.totalRetailProfit || 0).toLocaleString()}`, size: 'sm', color: '#D97706', weight: 'bold' }
+                ]
+              },
+              {
+                type: 'box',
+                layout: 'vertical',
+                flex: 1,
+                contents: [
+                  { type: 'text', text: '💎 產生 BV', size: 'xxs', color: '#64748B', weight: 'bold' },
+                  { type: 'text', text: `${(s.totalBv || 0).toLocaleString()} BV`, size: 'sm', color: '#E11D48', weight: 'bold' }
                 ]
               }
             ]
@@ -1537,8 +2011,8 @@ const LineService = {
                 layout: 'vertical',
                 flex: 1,
                 contents: [
-                  { type: 'text', text: '📝 新增人脈名單', size: 'xxs', color: '#64748B', weight: 'bold' },
-                  { type: 'text', text: `${s.totalNewList || 0} 位`, size: 'sm', color: '#1E293B', weight: 'bold' }
+                  { type: 'text', text: '🎟️ 賣票數', size: 'xxs', color: '#64748B', weight: 'bold' },
+                  { type: 'text', text: `${s.totalTickets || 0} 張`, size: 'sm', color: '#7C3AED', weight: 'bold' }
                 ]
               },
               {
@@ -1546,44 +2020,69 @@ const LineService = {
                 layout: 'vertical',
                 flex: 1,
                 contents: [
-                  { type: 'text', text: '🎯 全員打卡率', size: 'xxs', color: '#64748B', weight: 'bold' },
-                  { type: 'text', text: `${s.checkinRate || '0%'}`, size: 'sm', color: '#2563EB', weight: 'bold' }
+                  { type: 'text', text: '🎯 展示計劃', size: 'xxs', color: '#64748B', weight: 'bold' },
+                  { type: 'text', text: `${s.totalShows || 0} 場`, size: 'sm', color: '#059669', weight: 'bold' }
+                ]
+              },
+              {
+                type: 'box',
+                layout: 'vertical',
+                flex: 1,
+                contents: [
+                  { type: 'text', text: '🤝 招募人數', size: 'xxs', color: '#64748B', weight: 'bold' },
+                  { type: 'text', text: `${s.totalSponsors || 0} 位`, size: 'sm', color: '#2563EB', weight: 'bold' }
                 ]
               }
+            ]
+          },
+          {
+            type: 'box',
+            layout: 'horizontal',
+            paddingTop: '4px',
+            contents: [
+              { type: 'text', text: `🎯 全員打卡率：${s.checkinRate || '0%'} (${s.activeMembers || 0}/${s.totalMembers || 0} 人出勤)`, size: 'xxs', color: '#475569', weight: 'bold' }
             ]
           }
         ]
       },
-      // 2. 本週榜首 Highlight
+      // 2. 本季榮譽風雲榜 (4 大王者)
       {
         type: 'box',
         layout: 'vertical',
         spacing: 'xs',
         margin: 'md',
         contents: [
-          { type: 'text', text: '👑 本週風雲榜冠軍', size: 'xs', weight: 'bold', color: '#334155' },
+          { type: 'text', text: '👑 本季榮譽風雲榜', size: 'xs', weight: 'bold', color: '#334155' },
           {
             type: 'box',
             layout: 'horizontal',
             contents: [
-              { type: 'text', text: '• 業績王者 (BV)', size: 'xxs', color: '#64748B' },
-              { type: 'text', text: topBv, size: 'xxs', align: 'end', weight: 'bold', color: '#D97706' }
+              { type: 'text', text: '• 💎 BV王', size: 'xxs', color: '#64748B' },
+              { type: 'text', text: qBv, size: 'xxs', align: 'end', weight: 'bold', color: '#D97706' }
             ]
           },
           {
             type: 'box',
             layout: 'horizontal',
             contents: [
-              { type: 'text', text: '• 行動先鋒 (會面)', size: 'xxs', color: '#64748B' },
-              { type: 'text', text: topMeet, size: 'xxs', align: 'end', weight: 'bold', color: '#059669' }
+              { type: 'text', text: '• 🛍️ 零售王', size: 'xxs', color: '#64748B' },
+              { type: 'text', text: qRetail, size: 'xxs', align: 'end', weight: 'bold', color: '#059669' }
             ]
           },
           {
             type: 'box',
             layout: 'horizontal',
             contents: [
-              { type: 'text', text: '• 人脈拓展 (名單)', size: 'xxs', color: '#64748B' },
-              { type: 'text', text: topList, size: 'xxs', align: 'end', weight: 'bold', color: '#4F46E5' }
+              { type: 'text', text: '• 🎟️ 賣票王', size: 'xxs', color: '#64748B' },
+              { type: 'text', text: qTickets, size: 'xxs', align: 'end', weight: 'bold', color: '#7C3AED' }
+            ]
+          },
+          {
+            type: 'box',
+            layout: 'horizontal',
+            contents: [
+              { type: 'text', text: '• 🤝 招募王', size: 'xxs', color: '#64748B' },
+              { type: 'text', text: qSponsors, size: 'xxs', align: 'end', weight: 'bold', color: '#2563EB' }
             ]
           }
         ]
@@ -1609,7 +2108,7 @@ const LineService = {
             { type: 'text', text: '🏆 完成「MUFO」(1500 BV + 2 招募)', size: 'xxs', weight: 'bold', color: '#92400E' },
             {
               type: 'text',
-              text: h.mufo.map(m => `• ${m.name} (${m.bv.toLocaleString()} BV / ${m.sponsor} 位招募 👑)`).join('\n'),
+              text: h.mufo.map(m => `• ${m.name} (${(Number(m.bv) || 0).toLocaleString()} BV / ${m.sponsor || 0} 位招募 👑)`).join('\n'),
               size: 'xxs',
               color: '#B45309',
               wrap: true
@@ -1630,7 +2129,7 @@ const LineService = {
             { type: 'text', text: '🎖️ 完成「MUFO(BV)」(本季 1500 BV)', size: 'xxs', weight: 'bold', color: '#5B21B6' },
             {
               type: 'text',
-              text: h.mufoBv.map(m => `• ${m.name} (${m.bv.toLocaleString()} BV${m.isFullMufo ? ' 👑全達成' : ''})`).join('\n'),
+              text: h.mufoBv.map(m => `• ${m.name} (${(Number(m.bv) || 0).toLocaleString()} BV${m.isFullMufo ? ' 👑全達成' : ''})`).join('\n'),
               size: 'xxs',
               color: '#6D28D9',
               wrap: true
@@ -1651,7 +2150,7 @@ const LineService = {
             { type: 'text', text: '🌟 完成「月MUFO」(本月 500 BV)', size: 'xxs', weight: 'bold', color: '#166534' },
             {
               type: 'text',
-              text: h.monthMufo.map(m => `• ${m.name} (${m.bv.toLocaleString()} BV 🎉)`).join('\n'),
+              text: h.monthMufo.map(m => `• ${m.name} (${(Number(m.bv) || 0).toLocaleString()} BV 🎉)`).join('\n'),
               size: 'xxs',
               color: '#15803D',
               wrap: true
@@ -1714,8 +2213,8 @@ const LineService = {
         }
       );
     }
-
-    const altSummary = `🏆【Power Team 週戰報 (${data.weekLabel})】總產生 ${s.totalBv || 0} BV，打卡率 ${s.checkinRate || '0%'}`;
+    const weekLabelText = data.weekLabel || data.periodLabel || '本週';
+    const altSummary = `🏆【Power Team 週戰報 (${weekLabelText})】總產生 ${s.totalBv || 0} BV，打卡率 ${s.checkinRate || '0%'}`;
 
     return {
       type: 'flex',
@@ -1730,7 +2229,7 @@ const LineService = {
           paddingAll: '16px',
           contents: [
             { type: 'text', text: '🏆 Power Team 團隊週戰報', color: '#FFFFFF', weight: 'bold', size: 'md' },
-            { type: 'text', text: `📅 週期：${data.weekLabel} 結算`, color: '#93C5FD', size: 'xs', margin: 'xs' }
+            { type: 'text', text: `📅 週期：${weekLabelText} 結算`, color: '#93C5FD', size: 'xs', margin: 'xs' }
           ]
         },
         body: {
