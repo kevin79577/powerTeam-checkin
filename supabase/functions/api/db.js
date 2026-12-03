@@ -3,12 +3,12 @@
  * 取代 SheetService.gs：夥伴身分、季度名冊、每日打卡、週/月/季戰報與 MUFO 統計，資料存 Supabase Postgres。
  * 回傳的物件格式與原本 GAS 版相同，前端與 Flex 卡片不用改。
  *
- * 「名冊」一律指某一季的 quarter_members：getAllMembers() = 目前季度名冊（含 group / role）。
- * 不在目前季度名冊裡的人（已離隊）不能綁定、不能打卡，但歷史紀錄保留。
+ * 季度是日曆季度（2027.Q1 = 1/1～3/31），由日期自動決定：getAllMembers() = 今天所屬季度的名冊。
+ * 打卡用「打卡日期」所屬季度的名冊；該季名冊沒建立、或人不在名冊裡，就不能打卡。歷史紀錄保留。
  */
 import {
-  now, ymd, formatDate,
-  getCurrentWeekRange, getPreviousWeekRange, getQuarterWeeks
+  now, ymd, formatDate, today,
+  getCurrentWeekRange, getPreviousWeekRange, getQuarterWeeks, quarterOf
 } from './time.js';
 
 export const BOOL_KEYS = ['readGoal', 'listenAudio', 'fbPost'];
@@ -31,7 +31,8 @@ const rowToLog = (r) => ({
   name: r.member?.name || '',
   lineUid: r.member?.line_uid || ''
 });
-const rowToQuarter = (r) => r && ({ id: r.id, name: r.name, startStr: r.start_date, endStr: r.end_date, isCurrent: r.is_current });
+const rowToQuarter = (r) => r && ({ id: r.id, name: r.name, startStr: r.start_date, endStr: r.end_date });
+const LINE_UID_RE = /^U[0-9a-f]{32}$/;
 
 /** PostgREST 單次最多回 1000 筆，季報會超過，所以分頁讀完 */
 async function selectAll(buildQuery) {
@@ -52,8 +53,9 @@ export function createStore(sb) {
   return {
     /* ---------- 季度 ---------- */
 
+    /** 今天所屬季度（名冊沒建立則 null） */
     async getCurrentQuarter() {
-      return rowToQuarter(check(await sb.from('quarters').select('*').eq('is_current', true).maybeSingle()));
+      return this.getQuarterForDate(today());
     },
 
     /** 包含某日期的季度（沒有則 null） */
@@ -67,7 +69,7 @@ export function createStore(sb) {
 
     async requireCurrentQuarter() {
       const q = await this.getCurrentQuarter();
-      if (!q) throw new Error('尚未設定目前季度，請管理員到後台建立並啟用季度');
+      if (!q) throw new Error(`本季（${quarterOf(today()).name}）名冊尚未建立，請管理員到後台建立`);
       return q;
     },
 
@@ -107,15 +109,18 @@ export function createStore(sb) {
 
     /** 所有曾經存在的夥伴（含已離隊），依姓名排序 */
     async listAllMembers() {
-      return (await selectAll(() => sb.from('members').select('id, name, line_uid').order('name')))
-        .map((r) => ({ id: r.id, name: r.name, isBound: !!r.line_uid }));
+      return (await selectAll(() => sb.from('members').select('id, name, line_uid, bound_at').order('name')))
+        .map((r) => ({ id: r.id, name: r.name, isBound: !!r.line_uid, boundAt: r.bound_at || '' }));
     },
 
     async bindMember(name, lineUid) {
       if (!lineUid) return { success: false, message: '綁定失敗：缺少識別碼，請重試' };
       const uid = String(lineUid).trim();
       const target = await this.getMemberByName(name);
-      if (!target) return { success: false, message: '找不到此姓名（不在本季名冊），請聯繫組長確認' };
+      if (!target) {
+        const q = await this.getCurrentQuarter();
+        return { success: false, message: q ? '找不到此姓名（不在本季名冊），請聯繫組長確認' : `本季（${quarterOf(today()).name}）名冊尚未建立，請聯繫管理員` };
+      }
       // 防止冒名覆蓋別人已綁定的身分
       if (target.lineUid && target.lineUid !== uid) {
         return { success: false, message: '該夥伴姓名已被其他帳號綁定，若有疑問請聯繫組長' };
@@ -130,16 +135,10 @@ export function createStore(sb) {
 
     /* ---------- 後台 ---------- */
 
-    async createQuarter(name, startStr, endStr, copyFromQuarterId) {
-      return check(await sb.rpc('create_quarter', {
-        p_name: name, p_start: startStr, p_end: endStr, p_copy_from: copyFromQuarterId || null
-      }));
-    },
-
-    /** roster: [{ name, group, role }]，整份覆寫；新姓名自動建立夥伴 */
-    async saveRoster(quarterId, roster) {
+    /** roster: [{ name, group, role }]，整份覆寫；季度不存在就建立，新姓名自動建立夥伴 */
+    async saveRoster(quarterName, roster) {
       check(await sb.rpc('save_quarter_roster', {
-        p_quarter_id: quarterId,
+        p_quarter: quarterName,
         p_roster: roster.map((r) => ({ name: String(r.name || '').trim(), group_no: Number(r.group), role: r.role || '組員' }))
       }));
     },
@@ -151,16 +150,36 @@ export function createStore(sb) {
       return rows[0].name;
     },
 
-    async setCurrentQuarter(quarterId) {
-      check(await sb.rpc('set_current_quarter', { p_quarter_id: quarterId }));
+    /** 刪除夥伴（同時從各季名冊移除）；有打卡紀錄就拒絕，保留歷史 */
+    async deleteMember(memberId) {
+      const { count, error } = await sb.from('daily_checkins').select('id', { count: 'exact', head: true }).eq('member_id', memberId);
+      if (error) throw new Error(error.message);
+      if (count > 0) throw new Error(`這位夥伴有 ${count} 筆打卡紀錄，不能刪除（要停用請在名冊按 ✕ 離隊）`);
+      const rows = check(await sb.from('members').delete().eq('id', memberId).select('name'));
+      if (!rows || rows.length === 0) throw new Error('找不到此夥伴');
+      return rows[0].name;
+    },
+
+    /** 後台手動綁定：填入 LINE UID（夥伴在 LINE 傳 /id 可查到）；已被別人綁定就拒絕 */
+    async adminBindMember(memberId, lineUid) {
+      const uid = String(lineUid || '').trim();
+      if (!LINE_UID_RE.test(uid)) throw new Error('LINE UID 格式錯誤，應為 U 開頭加 32 碼英數字');
+      const owner = check(await sb.from('members').select('id, name').eq('line_uid', uid).maybeSingle());
+      if (owner && owner.id !== memberId) throw new Error(`這個 LINE 帳號已綁定「${owner.name}」，請先解除`);
+      const rows = check(await sb.from('members').update({ line_uid: uid, bound_at: new Date().toISOString() }).eq('id', memberId).select('name'));
+      if (!rows || rows.length === 0) throw new Error('找不到此夥伴');
+      return rows[0].name;
     },
 
     /* ---------- 打卡 ---------- */
 
     /** 寫入打卡；同日同人已有紀錄則覆蓋。回傳成員 id */
     async saveDailyLog(p) {
-      const member = await this.getMemberByName(p.name);
-      if (!member) throw new Error('找不到此姓名（不在本季名冊），請先完成身分綁定');
+      const quarter = await this.getQuarterForDate(p.date);
+      if (!quarter) throw new Error(`${quarterOf(p.date).name} 名冊尚未建立，無法打卡，請聯繫管理員`);
+      const name = String(p.name || '').trim();
+      const member = (await this.getRoster(quarter.id)).find((m) => m.name === name);
+      if (!member) throw new Error(`「${name}」不在 ${quarter.name} 名冊中，無法打卡這一天`);
 
       const row = {
         member_id: member.id,
@@ -257,14 +276,16 @@ export function createStore(sb) {
       } else {
         const paramStr = (typeof param === 'string') ? param.trim() : '';
         const q4Weeks = currentWeeks;
+        /** 包含某日期的那一週（已在季度邊界切開） */
+        const weekOf = (dateStr) => {
+          const q = quarterOf(dateStr);
+          return getQuarterWeeks(q.startStr, q.endStr).find((w) => w.startStr <= dateStr && dateStr <= w.endStr);
+        };
         if (paramStr === 'previous' || paramStr === 'last') {
-          const prevWeek = getPreviousWeekRange(n);
-          startDateStr = prevWeek.startStr;
-          endDateStr = prevWeek.endStr;
-          const matchedWeek = q4Weeks.find((w) => w.weekLabel === prevWeek.weekLabel);
-          periodLabel = matchedWeek
-            ? `第 ${matchedWeek.weekNum} 週戰報 (${matchedWeek.weekLabel})`
-            : `上週戰報 (${prevWeek.weekLabel})`;
+          const w = weekOf(getPreviousWeekRange(n).startStr);
+          startDateStr = w.startStr;
+          endDateStr = w.endStr;
+          periodLabel = `第 ${w.weekNum} 週戰報 (${w.weekLabel})`;
         } else if (paramStr && paramStr !== 'current') {
           const matchedWeek = q4Weeks.find((w) => w.weekLabel === paramStr);
           if (matchedWeek) {
@@ -287,10 +308,10 @@ export function createStore(sb) {
         }
 
         if (!startDateStr || !endDateStr) {
-          const currentWeek = getCurrentWeekRange();
-          startDateStr = currentWeek.startStr;
-          endDateStr = currentWeek.endStr;
-          periodLabel = `本週戰報 (${currentWeek.weekLabel})`;
+          const w = weekOf(today());
+          startDateStr = w.startStr;
+          endDateStr = w.endStr;
+          periodLabel = `本週戰報 (${w.weekLabel})`;
         }
       }
 

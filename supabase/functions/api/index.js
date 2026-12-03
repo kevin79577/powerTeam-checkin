@@ -13,7 +13,7 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
 import { CONFIG, loadConfig } from './config.js';
 import { createStore } from './db.js';
 import { LineService } from './line.js';
-import { now, today, getCurrentWeekRange, getPreviousWeekRange, last7DaysRange } from './time.js';
+import { now, today, getCurrentWeekRange, getPreviousWeekRange, last7DaysRange, quarterOf, quarterByName, nextQuarter } from './time.js';
 
 const env = Deno.env.toObject();
 loadConfig(env);
@@ -123,36 +123,31 @@ async function handleGet(params) {
   return { success: false, message: '未知的 Action' };
 }
 
-const isDate = (v) => /^\d{4}-\d{2}-\d{2}$/.test(String(v || ''));
-
 async function handleAdmin(body) {
   if (!env.ADMIN_PASSWORD) return { success: false, message: '尚未設定 ADMIN_PASSWORD，後台停用中' };
   if (!safeEqual(body.adminKey || '', env.ADMIN_PASSWORD)) return { success: false, message: '管理密碼錯誤', authError: true };
 
   if (body.action === 'adminGetState') {
-    const quarters = await store.listQuarters();
-    const current = quarters.find((q) => q.isCurrent) || null;
-    const quarterId = Number(body.quarterId) || current?.id || quarters[0]?.id || null;
+    // 可編輯的季度：已建立名冊的季度 + 本季 + 下一季（日曆季度，依今天日期自動判斷）
+    const current = quarterOf(today());
+    const saved = await store.listQuarters();
+    const names = [...new Set([nextQuarter(current).name, current.name, ...saved.map((q) => q.name)])].sort().reverse();
+    const quarterName = quarterByName(body.quarterName) ? body.quarterName : current.name;
+    const q = saved.find((x) => x.name === quarterName);
     return {
       success: true,
-      quarters,
-      currentQuarterId: current?.id || null,
-      quarterId,
-      roster: quarterId ? (await store.getRoster(quarterId)).map((m) => ({ id: m.id, name: m.name, group: m.group, role: m.role, isBound: !!m.lineUid })) : [],
+      currentName: current.name,
+      quarters: names.map((name) => ({ name, ...quarterByName(name), exists: saved.some((x) => x.name === name) })),
+      quarterName,
+      exists: !!q,
+      roster: q ? (await store.getRoster(q.id)).map((m) => ({ id: m.id, name: m.name, group: m.group, role: m.role })) : [],
       members: await store.listAllMembers()
     };
   }
 
-  if (body.action === 'adminCreateQuarter') {
-    const { name, startDate, endDate, copyFromQuarterId } = body;
-    if (!String(name || '').trim() || !isDate(startDate) || !isDate(endDate)) return { success: false, message: '請填寫季度名稱與起訖日期' };
-    const id = await store.createQuarter(String(name).trim(), startDate, endDate, Number(copyFromQuarterId) || null);
-    return { success: true, quarterId: id };
-  }
-
   if (body.action === 'adminSaveRoster') {
     const roster = Array.isArray(body.roster) ? body.roster : null;
-    if (!Number(body.quarterId) || !roster) return { success: false, message: '缺少季度或名冊' };
+    if (!quarterByName(body.quarterName) || !roster) return { success: false, message: '缺少季度或名冊' };
     const names = new Set();
     for (const r of roster) {
       const name = String(r.name || '').trim();
@@ -162,7 +157,7 @@ async function handleAdmin(body) {
       if (!Number.isInteger(group) || group < 0 || group > 99) return { success: false, message: `${name} 的組別必須是 0～99 的整數` };
       names.add(name);
     }
-    await store.saveRoster(Number(body.quarterId), roster);
+    await store.saveRoster(body.quarterName, roster);
     return { success: true };
   }
 
@@ -172,10 +167,16 @@ async function handleAdmin(body) {
     return { success: true, name };
   }
 
-  if (body.action === 'adminSetCurrentQuarter') {
-    if (!Number(body.quarterId)) return { success: false, message: '缺少季度' };
-    await store.setCurrentQuarter(Number(body.quarterId));
-    return { success: true };
+  if (body.action === 'adminDeleteMember') {
+    if (!Number(body.memberId)) return { success: false, message: '缺少夥伴' };
+    const name = await store.deleteMember(Number(body.memberId));
+    return { success: true, name };
+  }
+
+  if (body.action === 'adminBindMember') {
+    if (!Number(body.memberId)) return { success: false, message: '缺少夥伴' };
+    const name = await store.adminBindMember(Number(body.memberId), body.lineUid);
+    return { success: true, name };
   }
 
   return { success: false, message: '未知的後台 Action' };
@@ -395,11 +396,11 @@ async function handlePostback(data, replyToken, userId, source) {
   if (action === 'execute_weekly_review') {
     try {
       // 週覆盤採計剛結束的上一週（上週六～本週五）
-      const prevWeek = getPreviousWeekRange(now());
       const weekData = await store.getTeamPerformanceData('week', 'previous', 'all');
       let honors = {};
       try {
-        const mufo = await store.getMufoStats(prevWeek.friDate);
+        // 用週戰報實際的結束日（季度邊界會切開，例如 12/26～12/31 算 Q4、12 月）
+        const mufo = await store.getMufoStats(new Date(weekData.endDate + 'T00:00:00Z'));
         honors = { monthMufo: mufo.monthMufo, mufoBv: mufo.mufoBv, mufo: mufo.mufo };
       } catch (e) {
         console.log('[execute_weekly_review] 取得 MUFO 榮譽異常: ' + e);
@@ -408,7 +409,7 @@ async function handlePostback(data, replyToken, userId, source) {
         .filter((m) => Number(m.group) > 0 && !m.checkinDays)
         .map((m) => ({ name: m.name, group: m.group }));
       return reply(LineService.buildWeeklyReportFlex({
-        weekLabel: prevWeek.weekLabel,
+        weekLabel: [weekData.startDate, weekData.endDate].map((d) => d.slice(5).split('-').map(Number).join('/')).join('～'),
         periodLabel: weekData.periodLabel,
         teamSummary: weekData.teamSummary,
         rankings: weekData.rankings,

@@ -133,8 +133,8 @@ const NL = '\n';
 const chunked = (rows, fn) => Array.from({ length: Math.ceil(rows.length / 500) }, (_, i) => fn(rows.slice(i * 500, i * 500 + 500))).join(NL);
 const valuesOf = (rows, cols) => rows.map((r) => `  (${cols.map((c) => literal(c, r[c])).join(', ')})`).join(',' + NL);
 
-/** 舊試算表對應的季度（原本程式寫死的 2026.Q4：9/26 週六～隔年 1/1 週五，共 14 週） */
-export const SEED_QUARTER = { name: '2026.Q4', start: '2026-09-26', end: '2027-01-01' };
+/** 舊試算表對應的季度（日曆季度 2026.Q4） */
+export const SEED_QUARTER = { name: '2026.Q4', start: '2026-10-01', end: '2026-12-31' };
 
 /** members: [{ line_uid, name, bound_at, group_no, role }]，group_no 為 null 代表不在本季名冊 */
 export function buildSeedSql(members, logs, quarter = SEED_QUARTER) {
@@ -143,7 +143,6 @@ begin;
 
 insert into public.quarters (name, start_date, end_date) values (${sql(quarter.name)}, ${sql(quarter.start)}, ${sql(quarter.end)})
 on conflict (name) do nothing;
-select public.set_current_quarter(id) from public.quarters where name = ${sql(quarter.name)};
 
 `;
   if (members.length) {

@@ -60,23 +60,46 @@ export function getPreviousWeekRange(refDate) {
   return getCurrentWeekRange(new Date(cur.satDate.getTime() - 7 * DAY));
 }
 
-/** 依季度起訖日（'yyyy-MM-dd'，週六～週五）切出每一週 */
+/** 依季度起訖日（'yyyy-MM-dd'）切出每一週：週六～週五，但在季度邊界切開（例如 10/1～10/2、12/26～12/31） */
 export function getQuarterWeeks(startStr, endStr) {
   const weeks = [];
-  const end = new Date(endStr + 'T00:00:00Z').getTime();
-  let curSat = new Date(startStr + 'T00:00:00Z');
-  for (let w = 1; curSat.getTime() <= end; w++) {
-    const curFri = new Date(curSat.getTime() + 6 * DAY);
+  const start = new Date(startStr + 'T00:00:00Z');
+  const end = new Date(endStr + 'T00:00:00Z');
+  let curSat = getCurrentWeekRange(start).satDate;
+  for (let w = 1; curSat <= end; w++) {
+    const s = curSat < start ? start : curSat;
+    const fri = new Date(curSat.getTime() + 6 * DAY);
+    const e = fri > end ? end : fri;
     weeks.push({
       weekNum: w,
-      weekLabel: `${formatDate(curSat, 'M/d')}～${formatDate(curFri, 'M/d')}`,
-      startStr: formatDate(curSat, 'yyyy-MM-dd'),
-      endStr: formatDate(curFri, 'yyyy-MM-dd')
+      weekLabel: `${formatDate(s, 'M/d')}～${formatDate(e, 'M/d')}`,
+      startStr: formatDate(s, 'yyyy-MM-dd'),
+      endStr: formatDate(e, 'yyyy-MM-dd')
     });
     curSat = new Date(curSat.getTime() + 7 * DAY);
   }
   return weeks;
 }
+
+/** 日曆季度：quarterOf('2027-01-01') → { name: '2027.Q1', startStr: '2027-01-01', endStr: '2027-03-31' } */
+export function quarterOf(dateStr) {
+  const y = Number(dateStr.slice(0, 4));
+  const q = Math.floor((Number(dateStr.slice(5, 7)) - 1) / 3);
+  return {
+    name: `${y}.Q${q + 1}`,
+    startStr: formatDate(ymd(y, q * 3, 1), 'yyyy-MM-dd'),
+    endStr: formatDate(ymd(y, q * 3 + 3, 0), 'yyyy-MM-dd')
+  };
+}
+
+/** 'yyyy.Qn' → 同 quarterOf 的格式；格式不對回傳 null */
+export function quarterByName(name) {
+  const m = /^(\d{4})\.Q([1-4])$/.exec(String(name || ''));
+  return m ? quarterOf(`${m[1]}-${String((m[2] - 1) * 3 + 1).padStart(2, '0')}-01`) : null;
+}
+
+/** 下一季 */
+export const nextQuarter = (q) => quarterOf(formatDate(new Date(new Date(q.endStr + 'T00:00:00Z').getTime() + DAY), 'yyyy-MM-dd'));
 
 /** 過去 7 天（7 天前～昨天），個人本週總結用 */
 export function last7DaysRange() {

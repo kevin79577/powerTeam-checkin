@@ -1,7 +1,7 @@
 // 執行：node --test supabase/functions/api/api.test.mjs scripts/sheets-to-sql.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { formatDate, ymd, getCurrentWeekRange, getPreviousWeekRange, getQuarterWeeks } from './time.js';
+import { formatDate, ymd, getCurrentWeekRange, getPreviousWeekRange, getQuarterWeeks, quarterOf, quarterByName, nextQuarter } from './time.js';
 import { createStore, col, BOOL_KEYS, COUNT_KEYS, MONEY_KEYS, TEXT_KEYS } from './db.js';
 
 /** 只支援 db.js 讀取路徑用到的查詢方法（PostgREST 風格的鏈式查詢） */
@@ -39,8 +39,8 @@ const people = {
   婷婷: { id: 2, name: '婷婷', line_uid: 'U2', bound_at: '' },
   預備夥伴1: { id: 3, name: '預備夥伴1', line_uid: null, bound_at: '' }
 };
-const Q4 = { id: 1, name: '2026.Q4', start_date: '2026-09-26', end_date: '2027-01-01', is_current: true };
-const Q1 = { id: 2, name: '2027.Q1', start_date: '2027-01-02', end_date: '2027-04-02', is_current: false };
+const Q4 = { id: 1, name: '2026.Q4', start_date: '2026-10-01', end_date: '2026-12-31' };
+const Q1 = { id: 2, name: '2027.Q1', start_date: '2027-01-01', end_date: '2027-03-31' };
 const rosterRow = (quarterId, name, group_no, role = '組員') =>
   ({ quarter_id: quarterId, member_id: people[name].id, group_no, role, member: people[name] });
 const q4Roster = [rosterRow(1, '阿湯哥', 1, '組長'), rosterRow(1, '婷婷', 2), rosterRow(1, '預備夥伴1', 0)];
@@ -56,31 +56,47 @@ const log = (name, date, extra = {}) => {
   return r;
 };
 const db = (daily_checkins, overrides = {}) => createStore(fakeSb({
-  quarters: [Q4, Q1], quarter_members: q4Roster, daily_checkins, ...overrides
+  quarters: [Q4], quarter_members: q4Roster, daily_checkins, ...overrides
 }));
+/** 把「今天」固定在某個台北日期（time.js 的 now() = Date.now() + 8h） */
+const withToday = async (dateStr, fn) => {
+  const real = Date.now;
+  Date.now = () => new Date(dateStr + 'T04:00:00Z').getTime();
+  try { return await fn(); } finally { Date.now = real; }
+};
 
-test('美安週與季度週次：週六～週五', () => {
+test('美安週與日曆季度週次：週六～週五，在季度邊界切開', () => {
   for (const d of [ymd(2026, 9, 7), ymd(2026, 9, 3), ymd(2026, 9, 9)]) {
     assert.equal(getCurrentWeekRange(d).weekLabel, '10/3～10/9');
   }
   assert.equal(getPreviousWeekRange(ymd(2026, 9, 7)).weekLabel, '9/26～10/2');
-  const q4 = getQuarterWeeks('2026-09-26', '2027-01-01');
+  const q4 = getQuarterWeeks('2026-10-01', '2026-12-31');
   assert.equal(q4.length, 14);
-  assert.equal(q4[0].weekLabel, '9/26～10/2');
-  assert.equal(q4[13].weekLabel, '12/26～1/1');
-  assert.equal(getQuarterWeeks('2027-01-02', '2027-04-02').length, 13);
+  assert.equal(q4[0].weekLabel, '10/1～10/2');
+  assert.equal(q4[1].weekLabel, '10/3～10/9');
+  assert.equal(q4[13].weekLabel, '12/26～12/31');
+  const q1 = getQuarterWeeks('2027-01-01', '2027-03-31');
+  assert.equal(q1[0].weekLabel, '1/1～1/1');
+  assert.equal(q1[1].weekLabel, '1/2～1/8');
+  assert.equal(q1.at(-1).weekLabel, '3/27～3/31');
+  assert.deepEqual(quarterOf('2027-01-01'), { name: '2027.Q1', startStr: '2027-01-01', endStr: '2027-03-31' });
+  assert.deepEqual(quarterOf('2026-12-31'), { name: '2026.Q4', startStr: '2026-10-01', endStr: '2026-12-31' });
+  assert.equal(quarterOf('2027-05-20').endStr, '2027-06-30');
+  assert.deepEqual(quarterByName('2027.Q3'), quarterOf('2027-07-01'));
+  assert.equal(quarterByName('2027Q3'), null);
+  assert.equal(nextQuarter(quarterOf('2026-11-11')).name, '2027.Q1');
   assert.equal(formatDate(new Date(Date.UTC(2026, 0, 5, 9, 3, 7)), 'yyyy-MM-dd HH:mm:ss'), '2026-01-05 09:03:07');
 });
 
 test('週戰報：用該季名冊、排除第 0 組、加總與排行正確', async () => {
   const store = db([
-    log('阿湯哥', '2026-09-27', { bv: 300, newCustomer: 1, meetingFirst: 1, newListNames: '小明' }),
-    log('阿湯哥', '2026-09-28', { bv: 200, readGoal: true, newListNames: '小明' }),
-    log('預備夥伴1', '2026-09-28', { bv: 999 }),
+    log('阿湯哥', '2026-10-01', { bv: 300, newCustomer: 1, meetingFirst: 1, newListNames: '小明' }),
+    log('阿湯哥', '2026-10-02', { bv: 200, readGoal: true, newListNames: '小明' }),
+    log('預備夥伴1', '2026-10-02', { bv: 999 }),
     log('婷婷', '2026-10-05', { bv: 50 }) // 不在這週
   ]);
-  const r = await store.getTeamPerformanceData('week', '9/26～10/2', 'all');
-  assert.equal(r.periodLabel, '第 1 週戰報 (9/26～10/2)');
+  const r = await withToday('2026-10-05', () => store.getTeamPerformanceData('week', '10/1～10/2', 'all'));
+  assert.equal(r.periodLabel, '第 1 週戰報 (10/1～10/2)');
   assert.equal(r.quarterName, '2026.Q4');
   assert.equal(r.teamSummary.totalMembers, 2);
   assert.equal(r.teamSummary.totalBv, 500);
@@ -93,31 +109,48 @@ test('週戰報：用該季名冊、排除第 0 組、加總與排行正確', as
   assert.equal(r.availableWeeks.length, 14);
 });
 
-test('換季後：目前名冊換成新季，離隊者不能打卡；舊季週報與 MUFO 仍用舊季名冊', async () => {
-  const store = db([
-    log('婷婷', '2026-10-01', { bv: 1600 }),
-    log('阿湯哥', '2027-01-03', { bv: 80 })
-  ], {
-    quarters: [{ ...Q4, is_current: false }, { ...Q1, is_current: true }],
-    quarter_members: [...q4Roster, rosterRow(2, '阿湯哥', 3, '組員')] // Q1：阿湯哥換到第 3 組、婷婷離隊
+test('換季依日期自動切換：1/1 起用 2027.Q1 名冊；名冊沒建立就不能打卡', async () => {
+  const logs = [log('婷婷', '2026-12-30', { bv: 1600 }), log('阿湯哥', '2027-01-01', { bv: 80 })];
+  // Q1 名冊還沒建立
+  const before = db(logs);
+  await withToday('2027-01-01', async () => {
+    assert.equal(await before.getMemberByUid('U1'), null);
+    await assert.rejects(before.saveDailyLog({ name: '阿湯哥', date: '2027-01-01' }), /2027.Q1 名冊尚未建立/);
+    await assert.rejects(before.getTeamPerformanceData('quarter', '', 'all'), /本季（2027.Q1）名冊尚未建立/);
+  });
+  // 跨季補打卡：12/31 還是用 Q4 名冊
+  const writes = [];
+  const sbQ4 = fakeSb({ quarters: [Q4], quarter_members: q4Roster, daily_checkins: [] });
+  const from = sbQ4.from.bind(sbQ4);
+  sbQ4.from = (t) => (t === 'daily_checkins' ? { upsert: (row) => { writes.push(row); return Promise.resolve({ error: null }); } } : from(t));
+  assert.equal(await createStore(sbQ4).saveDailyLog({ name: '婷婷', date: '2026-12-31' }), 2);
+  assert.equal(writes[0].checkin_date, '2026-12-31');
+
+  // 建好 Q1 名冊：阿湯哥換到第 3 組、婷婷離隊
+  const store = db(logs, { quarters: [Q4, Q1], quarter_members: [...q4Roster, rosterRow(2, '阿湯哥', 3, '組員')] });
+  await withToday('2027-01-02', async () => {
+    assert.equal((await store.getMemberByUid('U1')).group, 3);
+    assert.equal(await store.getMemberByUid('U2'), null);
+    await assert.rejects(store.saveDailyLog({ name: '婷婷', date: '2027-01-02' }), /不在 2027.Q1 名冊中/);
+
+    const cur = await store.getTeamPerformanceData('week', '1/1～1/1', 'all');
+    assert.equal(cur.quarterName, '2027.Q1');
+    assert.deepEqual(cur.members.map((m) => [m.name, m.group, m.bv]), [['阿湯哥', 3, 80]]);
+    assert.equal(cur.availableWeeks[0], '1/1～1/1');
+
+    // 1/2（週六）的「上週」= Q4 最後一段 12/26～12/31，用 Q4 名冊
+    const prev = await store.getTeamPerformanceData('week', 'previous', 'all');
+    assert.equal(prev.periodLabel, '第 14 週戰報 (12/26～12/31)');
+    assert.deepEqual(prev.members.find((m) => m.name === '婷婷').bv, 1600);
   });
 
-  assert.equal((await store.getMemberByUid('U1')).group, 3);
-  assert.equal(await store.getMemberByUid('U2'), null);
-  await assert.rejects(store.saveDailyLog({ name: '婷婷', date: '2027-01-03' }), /不在本季名冊/);
-
-  const cur = await store.getTeamPerformanceData('week', '1/2～1/8', 'all');
-  assert.equal(cur.quarterName, '2027.Q1');
-  assert.deepEqual(cur.members.map((m) => [m.name, m.group, m.bv]), [['阿湯哥', 3, 80]]);
-  assert.equal(cur.availableWeeks[0], '1/2～1/8');
-
-  const mufo = await store.getMufoStats(ymd(2026, 9, 2)); // 10/2 屬於 Q4
+  const mufo = await store.getMufoStats(ymd(2026, 11, 31)); // 12/31 屬於 Q4
   assert.deepEqual(mufo.mufoBv.map((m) => m.name), ['婷婷']);
 });
 
 test('MUFO：月 BV 取「跨月週次」與「日曆月」較大者，季門檻含招募', async () => {
   const store = db([
-    log('阿湯哥', '2026-09-27', { bv: 400 }),            // 9/26～10/2 這週結束在 10 月，算進 10 月
+    log('阿湯哥', '2026-10-01', { bv: 400 }),            // 10/1～10/2 這週（季度第一週）
     log('阿湯哥', '2026-10-01', { bv: 200, sponsor: 2 }),
     log('阿湯哥', '2026-10-20', { bv: 100 }),             // 10/17～10/23 週，日曆月與週次都算
     log('阿湯哥', '2026-12-01', { bv: 900 }),             // 不算 10 月，但算季
