@@ -454,6 +454,11 @@
             <option value="current">-- 本週進行中 (即時累加) --</option>
           </select>
         </div>
+
+        <!-- 歷史打卡紀錄入口 -->
+        <button id="btnOpenHistory" type="button" class="mt-2.5 w-full py-2 text-xs font-bold rounded-xl bg-amber-50 text-amber-700 border border-amber-200 hover:bg-amber-100 active:scale-95 transition">
+          📜 歷史打卡紀錄（由新到舊）
+        </button>
       </div>
     </section>
 
@@ -583,18 +588,38 @@
     <div class="bg-white rounded-3xl max-w-md w-full p-5 space-y-4 shadow-2xl flex flex-col max-h-[85vh]">
       <div class="flex items-center justify-between border-b pb-2">
         <h3 class="font-bold text-slate-800 flex items-center gap-1.5">
-          <span>✨</span> AI 本週行動總結
+          <span>✨</span> 本週行動總結
         </h3>
         <button id="btnCloseSummary" class="text-slate-400 hover:text-slate-600 text-xl font-bold">×</button>
       </div>
 
       <div class="overflow-y-auto flex-1 p-3 bg-slate-50 rounded-2xl border border-slate-200">
-        <pre id="summaryContent" class="text-xs font-sans whitespace-pre-wrap text-slate-700 leading-relaxed">正在請 Gemini AI 生成總結中，請稍候...</pre>
+        <pre id="summaryContent" class="text-xs font-sans whitespace-pre-wrap text-slate-700 leading-relaxed">正在產生總結，請稍候...</pre>
       </div>
 
       <button type="button" id="btnCopySummary" class="w-full py-2.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl shadow transition">
         複製總結文字 (可直接發到群組)
       </button>
+    </div>
+  </div>
+
+  <!-- 歷史打卡紀錄（全螢幕） -->
+  <div id="historyView" class="hidden fixed inset-0 z-40 bg-slate-50 overflow-y-auto">
+    <div class="sticky top-0 z-10 bg-white/95 backdrop-blur border-b border-slate-200 px-4 py-3 shadow-xs">
+      <div class="max-w-md mx-auto flex items-center gap-2">
+        <button id="btnCloseHistory" type="button" class="text-slate-500 text-sm font-bold px-2 py-1 rounded-lg hover:bg-slate-100">← 返回</button>
+        <h2 class="flex-1 text-sm font-black text-slate-800">📜 歷史打卡紀錄</h2>
+      </div>
+      <div class="max-w-md mx-auto mt-2">
+        <select id="selectHistoryMember" aria-label="篩選夥伴" class="w-full text-xs p-2 bg-slate-50 border border-slate-200 rounded-lg text-slate-700 focus:outline-none focus:ring-1 focus:ring-blue-500">
+          <option value="">全部夥伴</option>
+        </select>
+      </div>
+    </div>
+    <div class="max-w-md mx-auto p-4 space-y-2.5 pb-10">
+      <div id="historyList" class="space-y-2.5"></div>
+      <div id="historyStatus" class="text-center text-xs text-slate-400 py-3"></div>
+      <button id="btnHistoryMore" type="button" class="hidden w-full py-2.5 text-xs font-bold rounded-xl bg-white border border-slate-200 text-slate-600 hover:bg-slate-100 active:scale-95 transition">載入更多</button>
     </div>
   </div>
 
@@ -631,8 +656,8 @@
   <script>
     window.LIFF_ID = '2011770495-NCS3BRFa';
     window.INITIAL_PAGE = 'checkin';
-    // 🔗 Google Apps Script Web App 網址（部署至 GitHub Pages 時與後端試算表連線使用）
-    window.GAS_API_URL = 'https://script.google.com/macros/s/AKfycbzZWr8GgjN5Xyp8QOaX5lpV-oJ0j5gaKmNaIzR0d_kVlgHboffZD11O8y6KnSzcelD3/exec' || localStorage.getItem('POWER_TEAM_GAS_URL') || '';
+    // 🔗 後端 API：Supabase Edge Function 網址（專案 powerTeam-helper，換專案時改這裡的 ref）
+    window.GAS_API_URL = 'https://vvkaxodigpmoxxykzagy.supabase.co/functions/v1/api' || localStorage.getItem('POWER_TEAM_GAS_URL') || '';
 
     /**
      * 🌐 後端雙模適配器：支援 GAS 內部執行 (google.script.run) 與獨立模式 (fetch REST API)
@@ -754,6 +779,13 @@
           return await res.json();
         }
         throw new Error('未設定 GAS_API_URL');
+      },
+
+      async getHistory(memberId, offset) {
+        const apiUrl = window.GAS_API_URL || localStorage.getItem('POWER_TEAM_GAS_URL');
+        if (!apiUrl) throw new Error('未設定 GAS_API_URL');
+        const res = await fetch(apiUrl + '?action=getHistory&memberId=' + encodeURIComponent(memberId || '') + '&offset=' + (offset || 0));
+        return await res.json();
       }
     };
 
@@ -1478,6 +1510,15 @@
       document.getElementById('tabBtnCheckin')?.addEventListener('click', () => switchTab('checkin'));
       document.getElementById('tabBtnLeaderboard')?.addEventListener('click', () => switchTab('leaderboard'));
 
+      // 歷史打卡紀錄
+      document.getElementById('btnOpenHistory')?.addEventListener('click', openHistory);
+      document.getElementById('btnCloseHistory')?.addEventListener('click', closeHistory);
+      document.getElementById('btnHistoryMore')?.addEventListener('click', () => loadHistory(false));
+      document.getElementById('selectHistoryMember')?.addEventListener('change', (e) => {
+        historyState.memberId = e.target.value;
+        loadHistory(true);
+      });
+
       // 小組篩選切換
       document.querySelectorAll('.btn-group-filter').forEach(btn => {
         btn.addEventListener('click', () => {
@@ -1841,6 +1882,10 @@
         memberTitleEl.textContent = `${data.periodLabel ? data.periodLabel.split(' ')[0] : '本週'}個人業績`;
       }
 
+      // 季度按鈕顯示目前季度名稱（換季後自動更新）
+      const quarterBtn = document.querySelector('.btn-period-filter[data-period="quarter"]');
+      if (quarterBtn && data.quarterName) quarterBtn.textContent = data.quarterName;
+
       // 2. 歷史週別下拉選項同步
       if (data.availableWeeks && data.availableWeeks.length > 0) {
         const selectWeek = document.getElementById('selectHistoryWeek');
@@ -2177,7 +2222,7 @@
       const modal = document.getElementById('summaryModal');
       const content = document.getElementById('summaryContent');
       modal.classList.remove('hidden');
-      content.textContent = 'Gemini AI 正在為您彙整本週日常紀錄，請稍候約 3 秒...';
+      content.textContent = '正在彙整本週日常紀錄，請稍候...';
 
       BackendAPI.getPersonalSummary(state.lineUid)
         .then((data) => {
@@ -2190,6 +2235,91 @@
         .catch(() => {
           content.textContent = '取得總結失敗，請稍後重試';
         });
+    }
+
+    // ===== 📜 歷史打卡紀錄 =====
+    const historyState = { offset: 0, memberId: '', reqId: 0, lastDate: '', membersLoaded: false };
+    const escHtml = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const HISTORY_METRICS = [
+      ['newListCount', '新名單'], ['trustBuilding', '潛在人選'], ['followUp', '顧客跟進'], ['meetingScheduled', '排約'],
+      ['meetingFirst', '一訪'], ['meetingMa', '美安面'], ['meetingShow', 'SHOW'], ['newCustomer', '新顧客'],
+      ['repeatCustomer', '回購'], ['tickets', '賣票'], ['sponsor', '招募'], ['bv', 'BV'], ['cashProfit', '零售利潤']
+    ];
+    const HISTORY_TEXTS = [
+      ['newListNames', '新名單'], ['trustBuildingNames', '潛在人選'], ['followUpNames', '跟進'],
+      ['meetingFirstNames', '一訪'], ['meetingMaNames', '美安面'], ['meetingNotes', '備註']
+    ];
+
+    function openHistory() {
+      document.getElementById('historyView').classList.remove('hidden');
+      loadHistory(true);
+    }
+
+    function closeHistory() {
+      document.getElementById('historyView').classList.add('hidden');
+    }
+
+    function historyDateLabel(dateStr) {
+      const d = new Date(dateStr + 'T00:00:00Z');
+      return `${d.getUTCFullYear()}/${d.getUTCMonth() + 1}/${d.getUTCDate()}（${'日一二三四五六'[d.getUTCDay()]}）`;
+    }
+
+    function renderHistoryItem(l) {
+      let html = '';
+      if (l.date !== historyState.lastDate) {
+        historyState.lastDate = l.date;
+        html += `<div class="pt-2 text-xs font-black text-slate-500">📅 ${historyDateLabel(l.date)}</div>`;
+      }
+      const chips = HISTORY_METRICS.filter(([k]) => Number(l[k]) > 0)
+        .map(([k, label]) => `<span class="px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 text-[11px] font-bold">${label} ${Number(l[k]).toLocaleString()}</span>`)
+        .join('') || '<span class="text-[11px] text-slate-400">（無行動數字）</span>';
+      const texts = HISTORY_TEXTS.filter(([k]) => l[k])
+        .map(([k, label]) => `<div><span class="text-slate-400">${label}：</span>${escHtml(l[k])}</div>`).join('');
+      return html + `
+        <div class="bg-white p-3 rounded-2xl border border-slate-200/80 shadow-sm">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-sm font-black text-slate-800">${escHtml(l.name)}</span>
+            ${l.isLate ? '<span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-700 text-[10px] font-bold">補打卡</span>' : ''}
+          </div>
+          <div class="mt-1 text-[11px] text-slate-500">📖 讀目標聲明 ${l.readGoal ? '✔' : '✘'}　🎧 聽錄音檔 ${l.listenAudio ? '✔' : '✘'}</div>
+          <div class="mt-2 flex flex-wrap gap-1">${chips}</div>
+          ${texts ? `<div class="mt-2 space-y-0.5 text-[11px] text-slate-600 break-words">${texts}</div>` : ''}
+        </div>`;
+    }
+
+    async function loadHistory(reset) {
+      const list = document.getElementById('historyList');
+      const status = document.getElementById('historyStatus');
+      const moreBtn = document.getElementById('btnHistoryMore');
+      if (reset) {
+        historyState.offset = 0;
+        historyState.lastDate = '';
+        list.innerHTML = '';
+      }
+      const reqId = ++historyState.reqId;
+      status.textContent = '載入中...';
+      moreBtn.classList.add('hidden');
+      try {
+        const res = await BackendAPI.getHistory(historyState.memberId, historyState.offset);
+        if (reqId !== historyState.reqId) return; // 已切換篩選，忽略舊回應
+        if (!res || !res.success) throw new Error((res && (res.message || res.error)) || '讀取失敗');
+        if (res.members && !historyState.membersLoaded) {
+          const select = document.getElementById('selectHistoryMember');
+          res.members.forEach((m) => {
+            const opt = document.createElement('option');
+            opt.value = m.id;
+            opt.textContent = m.name;
+            select.appendChild(opt);
+          });
+          historyState.membersLoaded = true;
+        }
+        list.insertAdjacentHTML('beforeend', res.logs.map(renderHistoryItem).join(''));
+        historyState.offset = res.nextOffset;
+        status.textContent = list.children.length === 0 ? '目前沒有打卡紀錄' : (res.hasMore ? '' : '— 已經到底了 —');
+        moreBtn.classList.toggle('hidden', !res.hasMore);
+      } catch (err) {
+        if (reqId === historyState.reqId) status.textContent = '讀取失敗：' + err.message;
+      }
     }
 
     let loadingTimer = null;

@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex">
+  <title>Power Team 後台｜季度與名冊管理</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-100 text-slate-800 min-h-screen">
+  <header class="bg-slate-900 text-white px-4 py-3 shadow">
+    <div class="max-w-3xl mx-auto flex items-center justify-between">
+      <h1 class="text-base font-black">🛠️ Power Team 後台｜季度與名冊</h1>
+      <button id="btnLogout" type="button" class="hidden text-xs text-slate-300 hover:text-white">登出</button>
+    </div>
+  </header>
+
+  <!-- 登入 -->
+  <main id="viewLogin" class="max-w-sm mx-auto p-4 mt-10">
+    <form id="formLogin" class="bg-white p-5 rounded-2xl shadow-sm space-y-3">
+      <label for="inputPassword" class="block text-sm font-bold">管理密碼</label>
+      <input id="inputPassword" type="password" autocomplete="current-password" required class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm">
+      <button type="submit" class="w-full bg-blue-600 text-white font-bold rounded-lg py-2 text-sm hover:bg-blue-700">登入</button>
+      <p id="loginError" class="text-xs text-red-600"></p>
+    </form>
+  </main>
+
+  <main id="viewAdmin" class="hidden max-w-3xl mx-auto p-4 space-y-4">
+    <!-- 季度 -->
+    <section class="bg-white p-4 rounded-2xl shadow-sm space-y-3">
+      <h2 class="text-sm font-black">📅 季度</h2>
+      <div class="flex flex-wrap items-center gap-2">
+        <label for="selectQuarter" class="text-xs text-slate-500">編輯名冊：</label>
+        <select id="selectQuarter" class="flex-1 min-w-[200px] border border-slate-300 rounded-lg px-2 py-1.5 text-sm"></select>
+        <button id="btnSetCurrent" type="button" class="text-xs font-bold px-3 py-1.5 rounded-lg bg-emerald-600 text-white hover:bg-emerald-700">設為目前季度</button>
+      </div>
+      <p class="text-xs text-slate-500">目前季度：<b id="txtCurrentQuarter">—</b>（打卡、綁定、戰報都以目前季度的名冊為準）</p>
+
+      <details id="boxNewQuarter" class="border-t border-slate-100 pt-3">
+        <summary class="text-sm font-bold text-blue-700 cursor-pointer">＋ 建立下一季</summary>
+        <form id="formNewQuarter" class="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
+          <label class="space-y-1"><span class="text-xs text-slate-500">季度名稱</span>
+            <input id="inputQName" required class="w-full border border-slate-300 rounded-lg px-2 py-1.5" placeholder="2027.Q1"></label>
+          <label class="space-y-1"><span class="text-xs text-slate-500">沿用名冊自</span>
+            <select id="selectCopyFrom" class="w-full border border-slate-300 rounded-lg px-2 py-1.5"></select></label>
+          <label class="space-y-1"><span class="text-xs text-slate-500">開始日（週六）</span>
+            <input id="inputQStart" type="date" required class="w-full border border-slate-300 rounded-lg px-2 py-1.5"></label>
+          <label class="space-y-1"><span class="text-xs text-slate-500">結束日（週五）</span>
+            <input id="inputQEnd" type="date" required class="w-full border border-slate-300 rounded-lg px-2 py-1.5"></label>
+          <p id="txtQWeeks" class="sm:col-span-2 text-xs text-slate-500"></p>
+          <button type="submit" class="sm:col-span-2 bg-blue-600 text-white font-bold rounded-lg py-2 hover:bg-blue-700">建立（建立後再調整名冊、最後按「設為目前季度」）</button>
+        </form>
+      </details>
+    </section>
+
+    <!-- 名冊 -->
+    <section class="bg-white p-4 rounded-2xl shadow-sm space-y-3">
+      <div class="flex items-center justify-between">
+        <h2 class="text-sm font-black">👥 名冊 <span class="text-xs font-normal text-slate-500">（<span id="txtRosterCount">0</span> 人；第 0 組 = 預備名額，不列入統計）</span></h2>
+        <span id="txtDirty" class="hidden text-xs font-bold text-amber-600">● 尚未儲存</span>
+      </div>
+
+      <div class="overflow-x-auto">
+        <table class="w-full text-sm">
+          <thead class="text-xs text-slate-500 border-b">
+            <tr><th class="text-left py-1.5">姓名</th><th class="text-left w-20">組別</th><th class="text-left w-28">角色</th><th class="text-left w-20">LINE</th><th class="w-16"></th></tr>
+          </thead>
+          <tbody id="rosterBody"></tbody>
+        </table>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 border-t border-slate-100 pt-3">
+        <div class="flex gap-2">
+          <select id="selectExisting" aria-label="從既有夥伴加入" class="flex-1 border border-slate-300 rounded-lg px-2 py-1.5 text-sm"></select>
+          <button id="btnAddExisting" type="button" class="text-xs font-bold px-3 rounded-lg bg-slate-700 text-white hover:bg-slate-800">加入</button>
+        </div>
+        <div class="flex gap-2">
+          <input id="inputNewName" aria-label="新夥伴姓名" placeholder="新夥伴姓名" class="flex-1 border border-slate-300 rounded-lg px-2 py-1.5 text-sm">
+          <button id="btnAddNew" type="button" class="text-xs font-bold px-3 rounded-lg bg-slate-700 text-white hover:bg-slate-800">新增</button>
+        </div>
+      </div>
+      <p class="text-xs text-slate-500">💡 從既有夥伴加入（包含以前離隊的人）會沿用他原本的 LINE 綁定，不用重新綁定。</p>
+
+      <button id="btnSaveRoster" type="button" class="w-full bg-blue-600 text-white font-bold rounded-lg py-2.5 text-sm hover:bg-blue-700">💾 儲存名冊</button>
+    </section>
+
+    <p id="toast" class="hidden fixed bottom-4 left-1/2 -translate-x-1/2 px-4 py-2 rounded-xl text-sm font-bold shadow-lg"></p>
+  </main>
+
+  <script>
+    // 🔗 與 index.html 相同的 Supabase Edge Function 網址
+    const API_URL = 'https://vvkaxodigpmoxxykzagy.supabase.co/functions/v1/api';
+    const DAY = 86400000;
+
+    const st = { key: sessionStorage.getItem('PT_ADMIN_KEY') || '', quarters: [], currentId: null, quarterId: null, roster: [], members: [], dirty: false };
+    const $ = (id) => document.getElementById(id);
+    const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+    async function api(action, data = {}) {
+      // text/plain 不會觸發 CORS 預檢
+      const res = await fetch(API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action, adminKey: st.key, ...data }) });
+      const json = await res.json();
+      if (json.authError) { logout(); throw new Error(json.message); }
+      if (!json.success) throw new Error(json.message || json.error || '操作失敗');
+      return json;
+    }
+
+    function toast(msg, ok = true) {
+      const t = $('toast');
+      t.textContent = msg;
+      t.className = `fixed bottom-4 left-1/2 -translate-x-1/2 px-4 py-2 rounded-xl text-sm font-bold shadow-lg ${ok ? 'bg-emerald-600 text-white' : 'bg-red-600 text-white'}`;
+      clearTimeout(toast.timer);
+      toast.timer = setTimeout(() => t.classList.add('hidden'), ok ? 2500 : 6000);
+    }
+
+    function setDirty(v) { st.dirty = v; $('txtDirty').classList.toggle('hidden', !v); }
+
+    async function load(quarterId) {
+      const r = await api('adminGetState', { quarterId });
+      Object.assign(st, { quarters: r.quarters, currentId: r.currentQuarterId, quarterId: r.quarterId, roster: r.roster, members: r.members });
+      setDirty(false);
+      render();
+    }
+
+    /* ---------- 畫面 ---------- */
+    const qText = (q) => `${q.name}（${q.startStr} ～ ${q.endStr}）${q.isCurrent ? '｜目前' : ''}`;
+
+    function render() {
+      const opts = st.quarters.map((q) => `<option value="${q.id}" ${q.id === st.quarterId ? 'selected' : ''}>${esc(qText(q))}</option>`).join('');
+      $('selectQuarter').innerHTML = opts || '<option value="">（尚無季度，請先建立）</option>';
+      $('selectCopyFrom').innerHTML = '<option value="">不沿用（空白名冊）</option>' +
+        st.quarters.map((q) => `<option value="${q.id}" ${q.id === st.currentId ? 'selected' : ''}>${esc(q.name)}</option>`).join('');
+      const cur = st.quarters.find((q) => q.id === st.currentId);
+      $('txtCurrentQuarter').textContent = cur ? qText(cur) : '尚未設定';
+      $('btnSetCurrent').classList.toggle('hidden', !st.quarterId || st.quarterId === st.currentId);
+      if (!st.quarters.length) $('boxNewQuarter').open = true;
+      suggestNextQuarter();
+      renderRoster();
+    }
+
+    function renderRoster() {
+      st.roster.sort((a, b) => (a.group - b.group) || a.name.localeCompare(b.name, 'zh-Hant'));
+      $('txtRosterCount').textContent = st.roster.length;
+      $('rosterBody').innerHTML = st.roster.map((m, i) => `
+        <tr class="border-b border-slate-100">
+          <td class="py-1.5 font-bold">${esc(m.name)}${m.isNew ? ' <span class="text-[10px] text-blue-600">新</span>' : ''}</td>
+          <td><input type="number" min="0" max="99" value="${m.group}" data-i="${i}" data-f="group" aria-label="${esc(m.name)} 組別" class="w-16 border border-slate-300 rounded px-1.5 py-0.5"></td>
+          <td><input value="${esc(m.role)}" data-i="${i}" data-f="role" aria-label="${esc(m.name)} 角色" class="w-24 border border-slate-300 rounded px-1.5 py-0.5"></td>
+          <td class="text-xs whitespace-nowrap">${m.isBound
+            ? `<span class="text-emerald-600">✔ 已綁定</span> <button type="button" data-unbind="${i}" class="text-slate-500 hover:text-red-600 underline">解除</button>`
+            : '<span class="text-slate-400">未綁定</span>'}</td>
+          <td><button type="button" data-remove="${i}" class="text-xs text-red-600 hover:underline">離隊</button></td>
+        </tr>`).join('') || '<tr><td colspan="5" class="py-4 text-center text-slate-400">名冊是空的</td></tr>';
+
+      const inRoster = new Set(st.roster.map((m) => m.name));
+      const candidates = st.members.filter((m) => !inRoster.has(m.name));
+      $('selectExisting').innerHTML = `<option value="">從既有夥伴加入（${candidates.length} 位）</option>` +
+        candidates.map((m) => `<option value="${esc(m.name)}">${esc(m.name)}${m.isBound ? '（已綁定 LINE）' : ''}</option>`).join('');
+    }
+
+    /* ---------- 建議下一季 ---------- */
+    const toDate = (s) => new Date(s + 'T00:00:00Z');
+    const fmt = (d) => d.toISOString().slice(0, 10);
+
+    function suggestNextQuarter() {
+      const latest = st.quarters[0]; // 依開始日由新到舊
+      if (!latest) return;
+      const start = new Date(toDate(latest.endStr).getTime() + DAY);
+      $('inputQStart').value = fmt(start);
+      $('inputQEnd').value = fmt(new Date(start.getTime() + (13 * 7 - 1) * DAY));
+      const m = latest.name.match(/^(\d{4})\.Q([1-4])$/);
+      if (m) $('inputQName').value = m[2] === '4' ? `${Number(m[1]) + 1}.Q1` : `${m[1]}.Q${Number(m[2]) + 1}`;
+      updateWeeksHint();
+    }
+
+    function updateWeeksHint() {
+      const s = $('inputQStart').value, e = $('inputQEnd').value;
+      if (!s || !e) return;
+      const sd = toDate(s), ed = toDate(e);
+      const days = (ed - sd) / DAY + 1;
+      const problems = [];
+      if (sd.getUTCDay() !== 6) problems.push('開始日不是週六');
+      if (ed.getUTCDay() !== 5) problems.push('結束日不是週五');
+      if (days <= 0 || days % 7 !== 0) problems.push('不是完整週數');
+      $('txtQWeeks').innerHTML = problems.length
+        ? `<span class="text-red-600">⚠️ ${problems.join('、')}</span>`
+        : `共 ${days / 7} 週`;
+      return problems.length === 0;
+    }
+
+    /* ---------- 事件 ---------- */
+    function logout() {
+      st.key = '';
+      sessionStorage.removeItem('PT_ADMIN_KEY');
+      $('viewAdmin').classList.add('hidden');
+      $('btnLogout').classList.add('hidden');
+      $('viewLogin').classList.remove('hidden');
+    }
+
+    async function enter() {
+      try {
+        await load();
+        $('viewLogin').classList.add('hidden');
+        $('viewAdmin').classList.remove('hidden');
+        $('btnLogout').classList.remove('hidden');
+      } catch (e) {
+        $('loginError').textContent = e.message;
+      }
+    }
+
+    $('formLogin').addEventListener('submit', (e) => {
+      e.preventDefault();
+      st.key = $('inputPassword').value;
+      sessionStorage.setItem('PT_ADMIN_KEY', st.key);
+      $('loginError').textContent = '';
+      enter();
+    });
+    $('btnLogout').addEventListener('click', logout);
+
+    $('selectQuarter').addEventListener('change', async (e) => {
+      if (st.dirty && !confirm('名冊尚未儲存，確定要切換季度嗎？')) { e.target.value = st.quarterId; return; }
+      try { await load(Number(e.target.value)); } catch (err) { toast(err.message, false); }
+    });
+
+    $('btnSetCurrent').addEventListener('click', async () => {
+      if (st.dirty) return toast('請先儲存名冊', false);
+      const q = st.quarters.find((x) => x.id === st.quarterId);
+      if (!q || !confirm(`確定把「${q.name}」設為目前季度？\n之後打卡、綁定、戰報都會改用這一季的名冊。`)) return;
+      try { await api('adminSetCurrentQuarter', { quarterId: q.id }); await load(q.id); toast(`已切換到 ${q.name}`); }
+      catch (err) { toast(err.message, false); }
+    });
+
+    $('inputQStart').addEventListener('change', updateWeeksHint);
+    $('inputQEnd').addEventListener('change', updateWeeksHint);
+    $('formNewQuarter').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!updateWeeksHint()) return toast('日期需為週六開始、週五結束的完整週數', false);
+      try {
+        const r = await api('adminCreateQuarter', {
+          name: $('inputQName').value.trim(),
+          startDate: $('inputQStart').value,
+          endDate: $('inputQEnd').value,
+          copyFromQuarterId: Number($('selectCopyFrom').value) || null
+        });
+        $('boxNewQuarter').open = false;
+        await load(r.quarterId);
+        toast('已建立，請調整名冊後儲存，再按「設為目前季度」');
+      } catch (err) { toast(err.message, false); }
+    });
+
+    $('rosterBody').addEventListener('input', (e) => {
+      const i = e.target.dataset.i;
+      if (i === undefined) return;
+      const f = e.target.dataset.f;
+      st.roster[i][f] = f === 'group' ? Number(e.target.value) : e.target.value;
+      setDirty(true);
+    });
+    $('rosterBody').addEventListener('click', async (e) => {
+      const u = e.target.dataset.unbind;
+      if (u !== undefined) {
+        const m = st.roster[Number(u)];
+        if (!m.id || !confirm(`確定解除「${m.name}」的 LINE 綁定？
+
+• 立即生效（不用按儲存名冊）
+• 打卡紀錄保留
+• 對方下次打開 LIFF 要重新選自己的名字綁定`)) return;
+        try {
+          await api('adminUnbindMember', { memberId: m.id });
+          // 只更新本地狀態，不重新載入，避免蓋掉尚未儲存的名冊修改
+          m.isBound = false;
+          const mm = st.members.find((x) => x.id === m.id);
+          if (mm) mm.isBound = false;
+          renderRoster();
+          toast(`已解除 ${m.name} 的 LINE 綁定`);
+        } catch (err) { toast(err.message, false); }
+        return;
+      }
+      const i = e.target.dataset.remove;
+      if (i === undefined) return;
+      st.roster.splice(Number(i), 1);
+      setDirty(true);
+      renderRoster();
+    });
+
+    $('btnAddExisting').addEventListener('click', () => {
+      const name = $('selectExisting').value;
+      if (!name) return;
+      const m = st.members.find((x) => x.name === name);
+      st.roster.push({ id: m && m.id, name, group: 1, role: '組員', isBound: !!(m && m.isBound) });
+      setDirty(true);
+      renderRoster();
+    });
+    $('btnAddNew').addEventListener('click', () => {
+      const name = $('inputNewName').value.trim();
+      if (!name) return;
+      if (st.roster.some((m) => m.name === name)) return toast('名冊裡已經有這個姓名', false);
+      if (st.members.some((m) => m.name === name)) return toast('這位是既有夥伴，請用左邊「從既有夥伴加入」以沿用 LINE 綁定', false);
+      st.roster.push({ name, group: 1, role: '組員', isBound: false, isNew: true });
+      $('inputNewName').value = '';
+      setDirty(true);
+      renderRoster();
+    });
+
+    $('btnSaveRoster').addEventListener('click', async () => {
+      if (!st.quarterId) return toast('請先建立季度', false);
+      try {
+        await api('adminSaveRoster', { quarterId: st.quarterId, roster: st.roster.map(({ name, group, role }) => ({ name, group, role })) });
+        await load(st.quarterId);
+        toast('名冊已儲存');
+      } catch (err) { toast(err.message, false); }
+    });
+
+    window.addEventListener('beforeunload', (e) => { if (st.dirty) e.preventDefault(); });
+
+    if (st.key) enter();
+  </script>
+</body>
+</html>
