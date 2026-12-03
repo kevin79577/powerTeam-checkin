@@ -90,14 +90,14 @@
 npx supabase login
 npx supabase link --project-ref <ref>
 npx supabase secrets set LINE_CHANNEL_ACCESS_TOKEN=<token> LINE_CHANNEL_SECRET=<secret> ADMIN_PASSWORD=<後台密碼，請用夠長的亂碼>
-npx supabase functions deploy api --no-verify-jwt
+npx supabase functions deploy api --use-api
 ```
 
 - **ADMIN_PASSWORD**：後台 `admin.html` 的登入密碼；沒設定時後台整個停用。
 - **LINE_CHANNEL_SECRET**：LINE Developers → Messaging API Channel → Basic settings → Channel secret（用來驗證 Webhook 確實來自 LINE）。
 - 選填：`LIFF_ID`（預設 `2011770495-NCS3BRFa`）、`DEADLINE_HOUR`（預設 `23`，超過這個時間送出算補打卡）。
-- **`--no-verify-jwt` 一定要加**：LINE 和前端都不會帶 Supabase JWT，不加會全部 401。
-- 若部署時提示需要 Docker，改用 `npx supabase functions deploy api --no-verify-jwt --use-api`。
+- **不驗 JWT、入口是 `index.js`** 已寫在 `supabase/config.jsonc` 的 `functions.api`：LINE 和前端都不會帶 Supabase JWT，少了這段會全部 401；CLI 預設入口是 `index.ts`，少了會部署失敗。
+- `--use-api` 讓部署不需要 Docker。
 
 快速驗證：
 ```powershell
