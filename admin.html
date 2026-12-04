@@ -115,9 +115,9 @@
     </div>
   </div>
 
-  <!-- 浮動視窗：編輯人員管理夥伴（綁定／解除綁定／刪除） -->
-  <div id="editPersonModal" class="hidden fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
-    <div class="bg-white rounded-2xl max-w-sm w-full p-5 space-y-4 shadow-2xl">
+  <!-- 浮動視窗：編輯人員管理夥伴（Leader 設定／綁定／解除綁定／刪除） -->
+  <div id="editPersonModal" class="hidden fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-5 space-y-4 shadow-2xl my-auto">
       <div class="flex items-start justify-between gap-2 border-b border-slate-100 pb-3">
         <div class="min-w-0">
           <h3 id="editPersonTitle" class="text-base font-black text-slate-900 break-words">編輯夥伴</h3>
@@ -127,6 +127,20 @@
       </div>
 
       <div id="editPersonInfo" class="p-3 rounded-xl bg-slate-50 border border-slate-200/80 text-xs text-slate-600 space-y-1"></div>
+
+      <!-- 固定 Leader 設定（跨季、跨組不變，可設多位） -->
+      <div class="space-y-2 p-3 rounded-xl bg-purple-50/50 border border-purple-200/80">
+        <div class="flex items-center justify-between">
+          <label for="inputLeaderSearch" class="text-xs font-black text-purple-900">👑 固定 Leader（跨季不變）</label>
+          <span class="text-[10px] text-purple-600">可選多位</span>
+        </div>
+        <div id="editPersonLeadersTags" class="flex flex-wrap gap-1.5"></div>
+        <div class="relative">
+          <input id="inputLeaderSearch" type="text" autocomplete="off" placeholder="搜尋已註冊姓名新增 Leader（不分大小寫）" class="w-full border border-purple-200 rounded-lg px-2.5 py-1.5 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-purple-500">
+          <ul id="leaderSuggestList" role="listbox" class="hidden absolute z-30 left-0 right-0 mt-1 max-h-48 overflow-y-auto bg-white border border-slate-200 rounded-lg shadow-lg text-xs"></ul>
+        </div>
+        <button id="btnSavePersonLeaders" type="button" class="w-full py-2 text-xs font-bold rounded-xl bg-purple-600 text-white hover:bg-purple-700 active:bg-purple-800 transition">💾 儲存 Leader 設定</button>
+      </div>
 
       <div class="space-y-2">
         <button id="btnPersonBindAction" type="button" class="w-full py-2.5 text-sm font-bold rounded-xl transition"></button>
@@ -280,13 +294,18 @@
     function renderPeople() {
       const kw = $('inputPeopleFilter').value.trim().toLowerCase();
       const rosterBy = Object.fromEntries(st.roster.map((m) => [m.name, m]));
+      const memberById = new Map(st.members.map((m) => [m.id, m]));
       const list = st.members.filter((m) => !kw || m.name.toLowerCase().includes(kw));
       $('txtPeopleCount').textContent = st.members.length;
       $('peopleBody').innerHTML = list.map((m) => {
         const r = rosterBy[m.name];
+        const leaderNames = (m.leaderIds || []).map((id) => memberById.get(id)?.name).filter(Boolean);
         return `
         <tr class="border-b border-slate-100">
-          <td class="py-2 pr-2 font-bold text-slate-800 break-words">${esc(m.name)}</td>
+          <td class="py-2 pr-2">
+            <div class="font-bold text-slate-800 break-words">${esc(m.name)}</div>
+            ${leaderNames.length ? `<div class="text-[10px] text-purple-700 mt-0.5">👑 ${esc(leaderNames.join('、'))}</div>` : ''}
+          </td>
           <td class="pr-2 text-xs whitespace-nowrap ${r ? '' : 'text-slate-400'}">${r ? `${groupName(r.group)}・${esc(r.role)}` : '不在名冊'}</td>
           <td class="pr-2 text-xs whitespace-nowrap">${m.isBound
             ? `<span class="text-emerald-600">✔ 已綁</span>`
@@ -506,11 +525,52 @@
     $('inputPeopleFilter').addEventListener('input', renderPeople);
 
     let editingPersonId = null;
+    let editingLeaderIds = [];
+
+    function renderEditPersonLeaderTags() {
+      const container = $('editPersonLeadersTags');
+      const memberById = new Map(st.members.map((m) => [m.id, m]));
+      if (editingLeaderIds.length === 0) {
+        container.innerHTML = '<span class="text-[11px] text-slate-400">尚未設定 Leader</span>';
+        return;
+      }
+      container.innerHTML = editingLeaderIds.map((lid) => {
+        const name = memberById.get(lid)?.name || `#${lid}`;
+        return `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-purple-100 text-purple-800 text-xs font-bold">
+          <span>${esc(name)}</span>
+          <button type="button" data-rm-leader="${lid}" aria-label="移除 ${esc(name)}" class="text-purple-500 hover:text-purple-900 font-black leading-none">×</button>
+        </span>`;
+      }).join('');
+    }
+
+    function renderLeaderSuggest() {
+      const input = $('inputLeaderSearch');
+      const list = $('leaderSuggestList');
+      const kw = input.value.trim();
+      const kwLower = kw.toLowerCase();
+      const candidates = st.members
+        .filter((m) => m.id !== editingPersonId && !editingLeaderIds.includes(m.id))
+        .filter((m) => !kwLower || m.name.toLowerCase().includes(kwLower))
+        .sort((a, b) => (kwLower ? (a.name.toLowerCase().indexOf(kwLower) - b.name.toLowerCase().indexOf(kwLower)) : 0) || a.name.localeCompare(b.name, 'zh-Hant'))
+        .slice(0, 12);
+      if (!kw && document.activeElement !== input) {
+        list.classList.add('hidden');
+        return;
+      }
+      list.innerHTML = candidates.length
+        ? candidates.map((m) => `<li role="option" data-add-leader="${m.id}" class="flex justify-between items-center px-3 py-1.5 cursor-pointer hover:bg-purple-50">
+            <span class="font-bold">${kw ? highlightMatch(m.name, kw) : esc(m.name)}</span>
+            <span class="text-[10px] ${m.isBound ? 'text-emerald-600' : 'text-slate-400'}">${m.isBound ? '● LINE' : '○ 未綁'}</span>
+          </li>`).join('')
+        : '<li class="px-3 py-2 text-slate-400">找不到符合的已註冊人員</li>';
+      list.classList.remove('hidden');
+    }
 
     function openEditPersonModal(memberId) {
       const m = st.members.find((x) => x.id === memberId);
       if (!m) return;
       editingPersonId = m.id;
+      editingLeaderIds = [...(m.leaderIds || [])];
       const r = findInRoster(m.name);
 
       $('editPersonTitle').textContent = `編輯「${m.name}」`;
@@ -519,6 +579,10 @@
         <div><b>LINE 綁定：</b>${m.isBound ? `<span class="text-emerald-600 font-bold">✔ 已綁定</span>${m.boundAt ? `（${esc(m.boundAt.slice(0, 10))}）` : ''}` : '<span class="text-slate-400">尚未綁定</span>'}</div>
         <div><b>目前季度：</b>${r ? `${groupName(r.group)}・${esc(r.role || '組員')}` : '未列入本季名冊'}</div>
       `;
+
+      $('inputLeaderSearch').value = '';
+      $('leaderSuggestList').classList.add('hidden');
+      renderEditPersonLeaderTags();
 
       const bindBtn = $('btnPersonBindAction');
       if (m.isBound) {
@@ -533,8 +597,49 @@
 
     function closeEditPersonModal() {
       editingPersonId = null;
+      editingLeaderIds = [];
+      $('leaderSuggestList').classList.add('hidden');
       $('editPersonModal').classList.add('hidden');
     }
+
+    $('editPersonLeadersTags').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-rm-leader]');
+      if (!btn) return;
+      const lid = Number(btn.dataset.rmLeader);
+      editingLeaderIds = editingLeaderIds.filter((id) => id !== lid);
+      renderEditPersonLeaderTags();
+    });
+
+    $('inputLeaderSearch').addEventListener('input', renderLeaderSuggest);
+    $('inputLeaderSearch').addEventListener('focus', renderLeaderSuggest);
+    $('inputLeaderSearch').addEventListener('blur', () => setTimeout(() => $('leaderSuggestList').classList.add('hidden'), 150));
+    $('leaderSuggestList').addEventListener('mousedown', (e) => {
+      const li = e.target.closest('[data-add-leader]');
+      if (!li) return;
+      e.preventDefault();
+      const lid = Number(li.dataset.addLeader);
+      if (!editingLeaderIds.includes(lid)) editingLeaderIds.push(lid);
+      $('inputLeaderSearch').value = '';
+      $('leaderSuggestList').classList.add('hidden');
+      renderEditPersonLeaderTags();
+    });
+
+    $('btnSavePersonLeaders').addEventListener('click', async () => {
+      const m = st.members.find((x) => x.id === editingPersonId);
+      if (!m) return;
+      const btn = $('btnSavePersonLeaders');
+      btn.disabled = true;
+      try {
+        const res = await api('adminSetMemberLeaders', { memberId: m.id, leaderIds: editingLeaderIds });
+        m.leaderIds = res.leaderIds || [];
+        renderPeople();
+        toast(`已儲存 ${m.name} 的 Leader 設定（共 ${m.leaderIds.length} 位）`);
+      } catch (err) {
+        toast(err.message, false);
+      } finally {
+        btn.disabled = false;
+      }
+    });
 
     $('peopleBody').addEventListener('click', (e) => {
       const btn = e.target.closest('[data-edit-person]');

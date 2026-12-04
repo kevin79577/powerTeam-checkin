@@ -171,6 +171,53 @@ export function createStore(sb) {
       return rows[0].name;
     },
 
+    /* ---------- Leader 固定關聯（跨季、跨組） ---------- */
+
+    /** 依 LINE UID 查 members 表（不限是否在本季名冊） */
+    async getPersonByUid(lineUid) {
+      if (!lineUid) return null;
+      return check(await sb.from('members').select('id, name, line_uid').eq('line_uid', lineUid).maybeSingle());
+    },
+
+    /** 讀取所有夥伴的 Leader 關聯：{ [memberId]: [leaderId, ...] } */
+    async listMemberLeadersMap() {
+      const rows = await selectAll(() => sb.from('member_leaders').select('member_id, leader_id').order('leader_id'));
+      const map = {};
+      rows.forEach((r) => {
+        if (!map[r.member_id]) map[r.member_id] = [];
+        map[r.member_id].push(Number(r.leader_id));
+      });
+      return map;
+    },
+
+    /** 設定某位夥伴的 Leader 清單（整組覆蓋；不可包含自己） */
+    async setMemberLeaders(memberId, leaderIds) {
+      const mid = Number(memberId);
+      if (!mid) throw new Error('缺少夥伴');
+      const cleanIds = [...new Set((leaderIds || []).map(Number).filter((id) => Number.isInteger(id) && id > 0 && id !== mid))];
+      const { error: delErr } = await sb.from('member_leaders').delete().eq('member_id', mid);
+      if (delErr) throw new Error(delErr.message);
+      if (cleanIds.length > 0) {
+        const { error: insErr } = await sb.from('member_leaders').insert(cleanIds.map((lid) => ({ member_id: mid, leader_id: lid })));
+        if (insErr) throw new Error(insErr.message);
+      }
+      return cleanIds;
+    },
+
+    /** 判斷某位人員是否被設為任何人的 Leader */
+    async isLeader(memberId) {
+      if (!memberId) return false;
+      const rows = check(await sb.from('member_leaders').select('member_id').eq('leader_id', Number(memberId)).range(0, 0));
+      return rows.length > 0;
+    },
+
+    /** 取得某位 Leader 名下所有夥伴的 member_id */
+    async getLeaderSubordinateIds(leaderId) {
+      if (!leaderId) return [];
+      const rows = await selectAll(() => sb.from('member_leaders').select('member_id').eq('leader_id', Number(leaderId)));
+      return rows.map((r) => Number(r.member_id));
+    },
+
     /* ---------- 打卡 ---------- */
 
     /** 寫入打卡；同日同人已有紀錄則覆蓋。回傳成員 id */
@@ -313,8 +360,8 @@ export function createStore(sb) {
       };
     },
 
-    /** 核心 API：跨隊伍、跨時間維度（週/月/季）之團隊戰況 */
-    async getTeamPerformanceData(period, param, groupId) {
+    /** 核心 API：跨隊伍、跨時間維度（週/月/季）之團隊戰況（支援 groupId='my_team' 檢視 Leader 團隊） */
+    async getTeamPerformanceData(period, param, groupId, lineUid = '') {
       const n = now();
       const current = await this.requireCurrentQuarter();
       const currentWeeks = getQuarterWeeks(current.startStr, current.endStr);
@@ -385,10 +432,25 @@ export function createStore(sb) {
       const availableGroups = [...new Set(
         allMembers.map((m) => Number(m.group)).filter((g) => g > 0)
       )].sort((a, b) => a - b);
-      const targetGroup = (groupId && groupId !== 'all') ? Number(groupId) : 'all';
-      const filteredMembers = targetGroup === 'all'
-        ? allMembers.filter((m) => Number(m.group) > 0)
-        : allMembers.filter((m) => Number(m.group) === targetGroup);
+      const isMyTeam = groupId === 'my_team';
+      const targetGroup = isMyTeam ? 'my_team' : ((groupId && groupId !== 'all') ? Number(groupId) : 'all');
+
+      let filteredMembers;
+      if (isMyTeam) {
+        const leader = lineUid ? await this.getPersonByUid(lineUid) : null;
+        if (!leader) {
+          filteredMembers = [];
+        } else {
+          const subIds = await this.getLeaderSubordinateIds(leader.id);
+          const teamIdSet = new Set([leader.id, ...subIds]);
+          // 僅保留該期在正式名冊內（排除第 0 組預備名額）的 Leader 本人與下屬夥伴
+          filteredMembers = allMembers.filter((m) => Number(m.group) > 0 && teamIdSet.has(m.id));
+        }
+      } else {
+        filteredMembers = targetGroup === 'all'
+          ? allMembers.filter((m) => Number(m.group) > 0)
+          : allMembers.filter((m) => Number(m.group) === targetGroup);
+      }
 
       const logs = await this.getLogsInRange(startDateStr, endDateStr);
 

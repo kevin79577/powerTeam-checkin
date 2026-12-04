@@ -81,9 +81,12 @@ async function handleGet(params) {
   if (action === 'getInitialData') {
     const allMembers = await store.getAllMembers();
     const currentMember = allMembers.find((m) => lineUid && m.lineUid === lineUid) || null;
+    const boundPerson = currentMember || (lineUid ? await store.getPersonByUid(lineUid) : null);
+    const isLeader = boundPerson ? await store.isLeader(boundPerson.id) : false;
     return {
       success: true,
       isBound: !!currentMember,
+      isLeader,
       currentMember,
       weekStats: currentMember ? await store.getMemberCurrentWeekStats(currentMember.id) : null,
       todayLog: currentMember ? await store.getDateLog(currentMember.id, dateStr) : null,
@@ -158,7 +161,12 @@ async function handleGet(params) {
   }
 
   if (action === 'getTeamPerformance') {
-    return store.getTeamPerformanceData(params.get('period') || 'week', params.get('param') || 'current', params.get('groupId') || 'all');
+    return store.getTeamPerformanceData(
+      params.get('period') || 'week',
+      params.get('param') || 'current',
+      params.get('groupId') || 'all',
+      lineUid
+    );
   }
 
   return { success: false, message: '未知的 Action' };
@@ -175,6 +183,10 @@ async function handleAdmin(body) {
     const names = [...new Set([nextQuarter(current).name, current.name, ...saved.map((q) => q.name)])].sort().reverse();
     const quarterName = quarterByName(body.quarterName) ? body.quarterName : current.name;
     const q = saved.find((x) => x.name === quarterName);
+    const [allMembers, leadersMap] = await Promise.all([
+      store.listAllMembers(),
+      store.listMemberLeadersMap()
+    ]);
     return {
       success: true,
       currentName: current.name,
@@ -182,7 +194,7 @@ async function handleAdmin(body) {
       quarterName,
       exists: !!q,
       roster: q ? (await store.getRoster(q.id)).map((m) => ({ id: m.id, name: m.name, group: m.group, role: m.role })) : [],
-      members: await store.listAllMembers()
+      members: allMembers.map((m) => ({ ...m, leaderIds: leadersMap[m.id] || [] }))
     };
   }
 
@@ -218,6 +230,12 @@ async function handleAdmin(body) {
     if (!Number(body.memberId)) return { success: false, message: '缺少夥伴' };
     const name = await store.adminBindMember(Number(body.memberId), body.lineUid);
     return { success: true, name };
+  }
+
+  if (body.action === 'adminSetMemberLeaders') {
+    if (!Number(body.memberId)) return { success: false, message: '缺少夥伴' };
+    const leaderIds = await store.setMemberLeaders(Number(body.memberId), Array.isArray(body.leaderIds) ? body.leaderIds : []);
+    return { success: true, leaderIds };
   }
 
   return { success: false, message: '未知的後台 Action' };

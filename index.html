@@ -812,7 +812,7 @@
         throw new Error('未設定 GAS_API_URL');
       },
 
-      async getTeamPerformance(period, param, group) {
+      async getTeamPerformance(period, param, group, lineUid) {
         if (typeof google !== 'undefined' && google.script && google.script.run) {
           return new Promise((resolve, reject) => {
             google.script.run
@@ -823,7 +823,9 @@
         }
         const apiUrl = window.GAS_API_URL || localStorage.getItem('POWER_TEAM_GAS_URL');
         if (apiUrl) {
-          const res = await fetch(apiUrl + '?action=getTeamPerformance&period=' + encodeURIComponent(period) + '&param=' + encodeURIComponent(param) + '&groupId=' + encodeURIComponent(group));
+          let url = apiUrl + '?action=getTeamPerformance&period=' + encodeURIComponent(period) + '&param=' + encodeURIComponent(param) + '&groupId=' + encodeURIComponent(group);
+          if (lineUid) url += '&lineUid=' + encodeURIComponent(lineUid);
+          const res = await fetch(url);
           return await res.json();
         }
         throw new Error('未設定 GAS_API_URL');
@@ -883,6 +885,7 @@
       group: 1,
       role: '組員',
       isBound: false,
+      isLeader: false,
       fbPost: false,
       hasCurrentDateLog: false,
       counters: {
@@ -1247,6 +1250,7 @@
     function onInitialDataLoaded(data) {
       showLoading(false);
       if (data && data.success) {
+        state.isLeader = !!data.isLeader;
         // 如果後端已成功綁定此 UID
         if (data.isBound && data.currentMember) {
           state.memberId = data.currentMember.id ? String(data.currentMember.id) : '';
@@ -1274,6 +1278,10 @@
             document.getElementById('btnPromptBind')?.addEventListener('click', () => showBindModal(data.memberList || []));
           }
           showBindModal(data.memberList || []);
+        }
+        // 取得 Leader 身分後立刻更新團隊戰報組別按鈕（顯示「👑 我的團隊」）
+        if (state.isLeader) {
+          renderGroupFilterButtons(lbState.availableGroups);
         }
       } else {
         applyTodayLog(null);
@@ -1880,15 +1888,23 @@
       if (!container) return;
       const normalized = [...new Set((groups || []).map(Number).filter(g => g > 0))].sort((a, b) => a - b);
       lbState.availableGroups = normalized;
-      const items = [
-        { value: 'all', label: '全部' },
-        ...normalized.map(g => ({ value: String(g), label: `第 ${g} 組` }))
-      ];
+      const items = [{ value: 'all', label: '全部' }];
+      if (state.isLeader) {
+        items.push({ value: 'my_team', label: '👑 我的團隊', isMyTeam: true });
+      }
+      normalized.forEach(g => items.push({ value: String(g), label: `第 ${g} 組` }));
       container.innerHTML = items.map(item => {
         const active = String(lbState.group) === item.value;
-        const cls = active
-          ? 'btn-group-filter flex-1 min-w-[22%] py-1.5 px-2 text-xs font-bold rounded-xl bg-blue-600 text-white shadow-xs transition'
-          : 'btn-group-filter flex-1 min-w-[22%] py-1.5 px-2 text-xs font-bold rounded-xl bg-slate-100 text-slate-600 hover:bg-slate-200 transition';
+        let cls;
+        if (item.isMyTeam) {
+          cls = active
+            ? 'btn-group-filter flex-1 min-w-[28%] py-1.5 px-2 text-xs font-bold rounded-xl bg-purple-600 text-white shadow-xs transition'
+            : 'btn-group-filter flex-1 min-w-[28%] py-1.5 px-2 text-xs font-bold rounded-xl bg-purple-50 text-purple-700 border border-purple-200 hover:bg-purple-100 transition';
+        } else {
+          cls = active
+            ? 'btn-group-filter flex-1 min-w-[22%] py-1.5 px-2 text-xs font-bold rounded-xl bg-blue-600 text-white shadow-xs transition'
+            : 'btn-group-filter flex-1 min-w-[22%] py-1.5 px-2 text-xs font-bold rounded-xl bg-slate-100 text-slate-600 hover:bg-slate-200 transition';
+        }
         return `<button type="button" data-group="${item.value}" class="${cls}">${item.label}</button>`;
       }).join('');
     }
@@ -1931,7 +1947,7 @@
       if (refreshIcon) refreshIcon.classList.add('animate-spin');
 
       try {
-        const res = await BackendAPI.getTeamPerformance(lbState.period, lbState.param, lbState.group);
+        const res = await BackendAPI.getTeamPerformance(lbState.period, lbState.param, lbState.group, state.lineUid);
         if (refreshIcon) refreshIcon.classList.remove('animate-spin');
         if (res && res.success) {
           lbState.cache[cacheKey] = res;
@@ -2030,7 +2046,7 @@
         : (lbState.group === 'all' && Array.isArray(data.members)
             ? [...new Set(data.members.map(m => Number(m.group)).filter(g => g > 0))].sort((a, b) => a - b)
             : lbState.availableGroups);
-      if (lbState.group !== 'all' && groups.length > 0 && !groups.map(String).includes(String(lbState.group))) {
+      if (lbState.group !== 'all' && lbState.group !== 'my_team' && groups.length > 0 && !groups.map(String).includes(String(lbState.group))) {
         lbState.group = 'all';
         renderGroupFilterButtons(groups);
         loadLeaderboardData();
@@ -2041,8 +2057,8 @@
       // 1. KPI 看板 (6 大核心指標：購買人數、零售利潤、BV、賣票數、展示計劃、招募人數)
       document.getElementById('txtBoardPeriodLabel').textContent = data.periodLabel || '本週戰報';
       document.getElementById('txtBoardGroupTitle').textContent = (lbState.group === 'all') 
-        ? `${data.periodLabel ? data.periodLabel.split(' ')[0] : '本週'}戰報儀表板` 
-        : `第 ${lbState.group} 小組戰報儀表板`;
+        ? `${data.periodLabel ? data.periodLabel.split(' ')[0] : '本週'}戰報儀表板`
+        : (lbState.group === 'my_team' ? '👑 我的團隊戰報儀表板' : `第 ${lbState.group} 小組戰報儀表板`);
       document.getElementById('txtBoardCheckinRate').textContent = `打卡率 ${data.teamSummary.checkinRate}`;
       
       const s = data.teamSummary || {};

@@ -210,6 +210,33 @@ test('本季匯出：固定本季區間，支援全部組別／指定組別／�
   });
 });
 
+test('固定 Leader 與「我的團隊」跨組戰報（含自己、排除第 0 組與離隊下屬）', async () => {
+  const store = db([
+    log('阿湯哥', '2026-10-05', { bv: 200 }),
+    log('婷婷', '2026-10-06', { bv: 300 }),
+    log('預備夥伴1', '2026-10-07', { bv: 999 })
+  ], {
+    members: Object.values(people),
+    member_leaders: [
+      { member_id: 2, leader_id: 1 }, // 婷婷（第 2 組）的 Leader 是 阿湯哥（第 1 組）
+      { member_id: 3, leader_id: 1 }  // 預備夥伴1（第 0 組）也掛在阿湯哥名下，應被排除
+    ]
+  });
+  assert.equal(await store.isLeader(1), true);
+  assert.equal(await store.isLeader(2), false);
+
+  await withToday('2026-10-08', async () => {
+    const myTeam = await store.getTeamPerformanceData('week', 'current', 'my_team', 'U1');
+    assert.equal(myTeam.groupId, 'my_team');
+    // 打破組別限制：包含阿湯哥（第 1 組，自己）＋婷婷（第 2 組，下屬），不含預備夥伴1（第 0 組）
+    assert.deepEqual(myTeam.members.map((m) => [m.name, m.group, m.bv]), [
+      ['阿湯哥', 1, 200],
+      ['婷婷', 2, 300]
+    ]);
+    assert.equal(myTeam.teamSummary.totalBv, 500);
+  });
+});
+
 test('超過 1000 筆會分頁讀完', async () => {
   const many = Array.from({ length: 2500 }, () => log('阿湯哥', '2026-10-01', { bv: 1 }));
   const store = db(many);
