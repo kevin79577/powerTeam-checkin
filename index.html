@@ -1203,8 +1203,19 @@
       const select = document.getElementById('selectMember');
       select.innerHTML = '<option value="">-- 請點選您的名字 --</option>';
 
-      // ⭐ 僅列出尚未被其他人綁定對應的夥伴名單
-      const availableMembers = (memberList || []).filter(m => !m.isBound);
+      // ⭐ 僅列出尚未被其他人綁定對應的夥伴名單，依組別 → 身份（教練、組長、副組長、組員）→ 姓名排序
+      const roleOrder = ['教練', '組長', '副組長', '組員'];
+      const roleRank = (role) => {
+        const i = roleOrder.indexOf(role);
+        return i >= 0 ? i : roleOrder.length;
+      };
+      const availableMembers = (memberList || [])
+        .filter(m => !m.isBound)
+        .sort((a, b) =>
+          (Number(a.group) - Number(b.group)) ||
+          (roleRank(a.role) - roleRank(b.role)) ||
+          String(a.name || '').localeCompare(String(b.name || ''), 'zh-Hant')
+        );
 
       if (availableMembers.length === 0) {
         select.innerHTML = '<option value="">-- 夥伴名冊已全數完成綁定 --</option>';
