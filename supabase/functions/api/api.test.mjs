@@ -106,6 +106,7 @@ test('週戰報：用該季名冊、排除第 0 組、加總與排行正確', as
   assert.equal(tom.readGoal, 1);
   assert.equal(tom.role, '組長');
   assert.deepEqual(r.quarterRankings.topBv.map((m) => m.value), [500, 50]);
+  assert.deepEqual(r.availableGroups, [1, 2]);
   assert.equal(r.availableWeeks.length, 14);
 });
 
@@ -135,12 +136,14 @@ test('換季依日期自動切換：1/1 起用 2027.Q1 名冊；名冊沒建立�
 
     const cur = await store.getTeamPerformanceData('week', '1/1～1/1', 'all');
     assert.equal(cur.quarterName, '2027.Q1');
+    assert.deepEqual(cur.availableGroups, [3]);
     assert.deepEqual(cur.members.map((m) => [m.name, m.group, m.bv]), [['阿湯哥', 3, 80]]);
     assert.equal(cur.availableWeeks[0], '1/1～1/1');
 
     // 1/2（週六）的「上週」= Q4 最後一段 12/26～12/31，用 Q4 名冊
     const prev = await store.getTeamPerformanceData('week', 'previous', 'all');
     assert.equal(prev.periodLabel, '第 14 週戰報 (12/26～12/31)');
+    assert.deepEqual(prev.availableGroups, [1, 2]);
     assert.deepEqual(prev.members.find((m) => m.name === '婷婷').bv, 1600);
   });
 

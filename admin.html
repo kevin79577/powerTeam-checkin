@@ -93,6 +93,20 @@
     const $ = (id) => document.getElementById(id);
     const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     const groupName = (g) => (g === 0 ? '預備名額' : `第 ${g} 組`);
+    const ROLES = ['教練', '組長', '副組長', '組員'];
+    const roleRank = (role) => {
+      const i = ROLES.indexOf(role);
+      return i >= 0 ? i : ROLES.length;
+    };
+    const roleOptionsHtml = (current = '組員') => {
+      const list = ROLES.includes(current) ? ROLES : [...ROLES, current];
+      return list.map((r) => `<option value="${esc(r)}" ${r === current ? 'selected' : ''}>${esc(r)}</option>`).join('');
+    };
+    const highlightMatch = (text, kw) => {
+      const idx = text.toLowerCase().indexOf(kw.toLowerCase());
+      if (idx < 0) return esc(text);
+      return `${esc(text.slice(0, idx))}<mark class="bg-yellow-100">${esc(text.slice(idx, idx + kw.length))}</mark>${esc(text.slice(idx + kw.length))}`;
+    };
 
     async function api(action, data = {}) {
       // text/plain 不會觸發 CORS 預檢
@@ -158,17 +172,18 @@
       $('txtRosterCount').textContent = st.roster.length;
       $('groupList').innerHTML = st.groups.map((g) => {
         const list = st.roster.filter((m) => m.group === g)
-          .sort((a, b) => (a.role === '組長' ? -1 : 0) - (b.role === '組長' ? -1 : 0) || a.name.localeCompare(b.name, 'zh-Hant'));
+          .sort((a, b) => roleRank(a.role) - roleRank(b.role) || a.name.localeCompare(b.name, 'zh-Hant'));
         const others = st.groups.filter((x) => x !== g);
-        const rows = list.map((m) => {
+        const rows = list.map((m, idx) => {
           const p = memberOf(m.name);
           const bound = p && p.isBound;
           return `
           <li class="flex items-center gap-2 py-1.5 border-b border-slate-100 last:border-0">
+            <span class="text-xs text-slate-400 tabular-nums w-5 shrink-0">${idx + 1}.</span>
             <span class="font-bold text-sm min-w-0 truncate">${esc(m.name)}</span>
             ${!p ? '<span class="text-[10px] text-blue-600 font-bold">新</span>' : ''}
             <span class="text-[10px] ${bound ? 'text-emerald-600' : 'text-slate-400'}">${bound ? '● LINE' : '○ 未綁'}</span>
-            <input value="${esc(m.role)}" list="roleOptions" data-role="${esc(m.name)}" aria-label="${esc(m.name)} 角色" class="ml-auto w-20 border border-slate-300 rounded px-1.5 py-0.5 text-xs">
+            <select data-role="${esc(m.name)}" aria-label="${esc(m.name)} 身份" class="ml-auto border border-slate-300 rounded px-1.5 py-0.5 text-xs bg-white">${roleOptionsHtml(m.role || '組員')}</select>
             <select data-move="${esc(m.name)}" aria-label="把 ${esc(m.name)} 轉移到其他組" class="border border-slate-300 rounded px-1 py-0.5 text-xs" ${others.length ? '' : 'disabled'}>
               <option value="">轉移…</option>
               ${others.map((x) => `<option value="${x}">→ ${groupName(x)}</option>`).join('')}
@@ -188,7 +203,7 @@
               <input name="name" data-suggest="${g}" required autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="suggest-${g}" placeholder="輸入姓名搜尋，或輸入新名字" aria-label="加入${groupName(g)}的姓名" class="w-full border border-slate-300 rounded-lg px-2 py-1 text-sm">
               <ul id="suggest-${g}" role="listbox" class="hidden absolute z-20 left-0 right-0 mt-1 max-h-60 overflow-y-auto bg-white border border-slate-200 rounded-lg shadow-lg text-sm"></ul>
             </div>
-            <input name="role" list="roleOptions" value="${g === 0 ? '預備' : '組員'}" aria-label="角色" class="w-20 border border-slate-300 rounded-lg px-2 py-1 text-sm">
+            <select name="role" aria-label="身份" class="border border-slate-300 rounded-lg px-2 py-1 text-sm bg-white">${roleOptionsHtml('組員')}</select>
             <button class="text-xs font-bold px-3 rounded-lg bg-slate-700 text-white hover:bg-slate-800">加入</button>
           </form>
         </div>`;
@@ -197,9 +212,9 @@
     }
 
     function renderPeople() {
-      const kw = $('inputPeopleFilter').value.trim();
+      const kw = $('inputPeopleFilter').value.trim().toLowerCase();
       const rosterBy = Object.fromEntries(st.roster.map((m) => [m.name, m]));
-      const list = st.members.filter((m) => !kw || m.name.includes(kw));
+      const list = st.members.filter((m) => !kw || m.name.toLowerCase().includes(kw));
       $('txtPeopleCount').textContent = st.members.length;
       $('peopleBody').innerHTML = list.map((m) => {
         const r = rosterBy[m.name];
@@ -238,6 +253,13 @@
     });
 
     $('groupList').addEventListener('change', (e) => {
+      const roleOf = e.target.dataset.role;
+      if (roleOf !== undefined) {
+        findInRoster(roleOf).role = e.target.value;
+        setDirty(true);
+        render();
+        return;
+      }
       const name = e.target.dataset.move;
       if (name !== undefined && e.target.value !== '') {
         findInRoster(name).group = Number(e.target.value);
@@ -249,27 +271,26 @@
 
     $('groupList').addEventListener('input', (e) => {
       if (e.target.dataset.suggest !== undefined) return showSuggest(e.target);
-      const name = e.target.dataset.role;
-      if (name !== undefined) { findInRoster(name).role = e.target.value; setDirty(true); }
     });
 
-    /* ---------- 姓名搜尋建議（輸入一個字就列出符合的夥伴） ---------- */
+    /* ---------- 姓名搜尋建議（輸入一個字就列出符合的夥伴，英文不分大小寫） ---------- */
     function showSuggest(input) {
       const g = Number(input.dataset.suggest);
       const list = $(`suggest-${g}`);
       const kw = input.value.trim();
+      const kwLower = kw.toLowerCase();
       // 人員名單 + 名冊裡尚未儲存的新名字；排除已經在這一組的人
       const names = [...new Set([...st.members.map((m) => m.name), ...st.roster.map((m) => m.name)])];
-      const hits = kw ? names.filter((n) => n.includes(kw) && findInRoster(n)?.group !== g)
-        .sort((a, b) => a.indexOf(kw) - b.indexOf(kw) || a.localeCompare(b, 'zh-Hant')).slice(0, 10) : [];
+      const hits = kw ? names.filter((n) => n.toLowerCase().includes(kwLower) && findInRoster(n)?.group !== g)
+        .sort((a, b) => a.toLowerCase().indexOf(kwLower) - b.toLowerCase().indexOf(kwLower) || a.localeCompare(b, 'zh-Hant')).slice(0, 10) : [];
       list.innerHTML = hits.map((n, i) => {
         const r = findInRoster(n);
         const p = memberOf(n);
         const tag = r ? `<span class="text-amber-600">在${groupName(r.group)}</span>`
           : (p ? `<span class="${p.isBound ? 'text-emerald-600' : 'text-slate-400'}">${p.isBound ? '● LINE' : '○ 未綁'}</span>` : '');
         return `<li role="option" id="suggest-${g}-${i}" data-pick="${esc(n)}" class="flex justify-between gap-2 px-3 py-1.5 cursor-pointer hover:bg-blue-50">
-          <span class="font-bold">${esc(n).replace(esc(kw), `<mark class="bg-yellow-100">${esc(kw)}</mark>`)}</span><span class="text-[11px]">${tag}</span></li>`;
-      }).join('') + (kw && !names.includes(kw)
+          <span class="font-bold">${highlightMatch(n, kw)}</span><span class="text-[11px]">${tag}</span></li>`;
+      }).join('') + (kw && !names.some((n) => n.toLowerCase() === kwLower)
         ? `<li role="option" data-pick="${esc(kw)}" class="px-3 py-1.5 cursor-pointer text-blue-700 hover:bg-blue-50">＋ 新增「${esc(kw)}」</li>` : '');
       list.dataset.active = '-1';
       const open = list.children.length > 0;
@@ -450,6 +471,5 @@
 
     if (st.key) enter();
   </script>
-  <datalist id="roleOptions"><option value="組長"><option value="副組長"><option value="組員"><option value="預備"></datalist>
 </body>
 </html>

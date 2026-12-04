@@ -430,11 +430,8 @@
             <span id="refreshIcon">🔄</span> 重新整理
           </button>
         </div>
-        <div class="grid grid-cols-4 gap-1.5" id="groupFilterButtons">
-          <button type="button" data-group="all" class="btn-group-filter py-1.5 text-xs font-bold rounded-xl bg-blue-600 text-white shadow-xs transition">全部</button>
-          <button type="button" data-group="1" class="btn-group-filter py-1.5 text-xs font-bold rounded-xl bg-slate-100 text-slate-600 hover:bg-slate-200 transition">第 1 組</button>
-          <button type="button" data-group="2" class="btn-group-filter py-1.5 text-xs font-bold rounded-xl bg-slate-100 text-slate-600 hover:bg-slate-200 transition">第 2 組</button>
-          <button type="button" data-group="3" class="btn-group-filter py-1.5 text-xs font-bold rounded-xl bg-slate-100 text-slate-600 hover:bg-slate-200 transition">第 3 組</button>
+        <div class="flex flex-wrap gap-1.5" id="groupFilterButtons">
+          <button type="button" data-group="all" class="btn-group-filter flex-1 min-w-[22%] py-1.5 px-2 text-xs font-bold rounded-xl bg-blue-600 text-white shadow-xs transition">全部</button>
         </div>
       </div>
 
@@ -1519,12 +1516,12 @@
         loadHistory(true);
       });
 
-      // 小組篩選切換
-      document.querySelectorAll('.btn-group-filter').forEach(btn => {
-        btn.addEventListener('click', () => {
-          const group = btn.getAttribute('data-group');
-          setLeaderboardGroup(group);
-        });
+      // 小組篩選切換（事件委派，支援動態產生的組別按鈕）
+      document.getElementById('groupFilterButtons')?.addEventListener('click', (e) => {
+        const btn = e.target.closest('.btn-group-filter');
+        if (!btn) return;
+        const group = btn.getAttribute('data-group');
+        setLeaderboardGroup(group);
       });
 
       // 週期篩選切換
@@ -1659,6 +1656,7 @@
     const lbState = {
       currentTab: 'checkin',
       group: 'all',
+      availableGroups: [],
       period: 'week',
       param: 'current',
       sortBy: 'bv',
@@ -1725,16 +1723,28 @@
       }
     }
 
+    function renderGroupFilterButtons(groups) {
+      const container = document.getElementById('groupFilterButtons');
+      if (!container) return;
+      const normalized = [...new Set((groups || []).map(Number).filter(g => g > 0))].sort((a, b) => a - b);
+      lbState.availableGroups = normalized;
+      const items = [
+        { value: 'all', label: '全部' },
+        ...normalized.map(g => ({ value: String(g), label: `第 ${g} 組` }))
+      ];
+      container.innerHTML = items.map(item => {
+        const active = String(lbState.group) === item.value;
+        const cls = active
+          ? 'btn-group-filter flex-1 min-w-[22%] py-1.5 px-2 text-xs font-bold rounded-xl bg-blue-600 text-white shadow-xs transition'
+          : 'btn-group-filter flex-1 min-w-[22%] py-1.5 px-2 text-xs font-bold rounded-xl bg-slate-100 text-slate-600 hover:bg-slate-200 transition';
+        return `<button type="button" data-group="${item.value}" class="${cls}">${item.label}</button>`;
+      }).join('');
+    }
+
     function setLeaderboardGroup(group) {
       if (lbState.group === group) return;
       lbState.group = group;
-      document.querySelectorAll('.btn-group-filter').forEach(btn => {
-        if (btn.getAttribute('data-group') === group) {
-          btn.className = 'btn-group-filter py-1.5 text-xs font-bold rounded-xl bg-blue-600 text-white shadow-xs transition';
-        } else {
-          btn.className = 'btn-group-filter py-1.5 text-xs font-bold rounded-xl bg-slate-100 text-slate-600 hover:bg-slate-200 transition';
-        }
-      });
+      renderGroupFilterButtons(lbState.availableGroups);
       loadLeaderboardData();
     }
 
@@ -1821,6 +1831,7 @@
         period: lbState.period,
         periodLabel: lbState.period === 'week' ? '本週戰報 (9/26～10/2)' : (lbState.period === 'month' ? '10 月份戰報' : '2026.Q4 季總表'),
         groupId: lbState.group,
+        availableGroups: [...new Set(mockMembers.map(m => Number(m.group)).filter(g => g > 0))].sort((a, b) => a - b),
         availableWeeks: ['9/26～10/2', '9/19～9/25', '9/12～9/18'],
         teamSummary: {
           totalBv: totalBv,
@@ -1860,6 +1871,20 @@
     function renderLeaderboard() {
       const data = lbState.currentData;
       if (!data) return;
+
+      // 0. 動態同步隊伍組別按鈕（依這次紀錄的名冊組數動態顯示）
+      const groups = Array.isArray(data.availableGroups)
+        ? data.availableGroups
+        : (lbState.group === 'all' && Array.isArray(data.members)
+            ? [...new Set(data.members.map(m => Number(m.group)).filter(g => g > 0))].sort((a, b) => a - b)
+            : lbState.availableGroups);
+      if (lbState.group !== 'all' && groups.length > 0 && !groups.map(String).includes(String(lbState.group))) {
+        lbState.group = 'all';
+        renderGroupFilterButtons(groups);
+        loadLeaderboardData();
+        return;
+      }
+      renderGroupFilterButtons(groups);
 
       // 1. KPI 看板 (6 大核心指標：購買人數、零售利潤、BV、賣票數、展示計劃、招募人數)
       document.getElementById('txtBoardPeriodLabel').textContent = data.periodLabel || '本週戰報';

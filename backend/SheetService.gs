@@ -829,6 +829,7 @@ const SheetService = {
       startDate: startDateStr,
       endDate: endDateStr,
       groupId: targetGroup,
+      availableGroups: [...new Set(allMembers.map(m => Number(m.group)).filter(g => g > 0))].sort((a, b) => a - b),
       availableWeeks: this.getAvailableWeeks(),
       teamSummary: {
         totalBv: totalBv,

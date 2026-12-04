@@ -320,6 +320,9 @@ export function createStore(sb) {
       const allMembers = await this.getRoster(periodQuarter.id);
 
       // 全體時排除第 0 組預備名額
+      const availableGroups = [...new Set(
+        allMembers.map((m) => Number(m.group)).filter((g) => g > 0)
+      )].sort((a, b) => a - b);
       const targetGroup = (groupId && groupId !== 'all') ? Number(groupId) : 'all';
       const filteredMembers = targetGroup === 'all'
         ? allMembers.filter((m) => Number(m.group) > 0)
@@ -448,6 +451,7 @@ export function createStore(sb) {
         startDate: startDateStr,
         endDate: endDateStr,
         groupId: targetGroup,
+        availableGroups,
         quarterName: current.name,
         availableWeeks: currentWeeks.map((w) => w.weekLabel),
         teamSummary: {
