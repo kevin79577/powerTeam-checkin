@@ -10,7 +10,7 @@
 <body class="bg-slate-100 text-slate-800 min-h-screen">
   <header class="bg-slate-900 text-white px-4 py-3 shadow">
     <div class="max-w-3xl mx-auto flex items-center justify-between">
-      <h1 class="text-base font-black">🛠️ Power Team 後台</h1>
+      <h1 id="adminHeaderTitle" class="text-base font-black">🛠️ Power Team 後台</h1>
       <button id="btnLogout" type="button" class="hidden text-xs text-slate-300 hover:text-white">登出</button>
     </div>
   </header>
@@ -26,6 +26,13 @@
   </main>
 
   <main id="viewAdmin" class="hidden max-w-3xl mx-auto p-4 space-y-4">
+    <!-- 系統名稱設定 -->
+    <form id="formTeamName" class="bg-white px-4 py-3 rounded-2xl shadow-sm flex flex-wrap items-center gap-2">
+      <label for="inputTeamName" class="text-xs font-black text-slate-600 shrink-0">🏷️ 系統名稱</label>
+      <input id="inputTeamName" type="text" maxlength="40" required placeholder="例如：Power Team" class="flex-1 min-w-[160px] border border-slate-300 rounded-lg px-2.5 py-1.5 text-sm font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500">
+      <button id="btnSaveTeamName" type="submit" class="shrink-0 text-xs font-bold px-3 py-1.5 rounded-lg bg-slate-900 text-white hover:bg-slate-800">儲存名稱</button>
+    </form>
+
     <!-- 分頁 -->
     <nav class="flex gap-2" role="tablist">
       <button type="button" data-tab="roster" role="tab" class="tab flex-1 py-2 rounded-xl text-sm font-black">👥 季度名冊</button>
@@ -156,9 +163,21 @@
 
     const st = {
       key: sessionStorage.getItem('PT_ADMIN_KEY') || '',
+      teamName: localStorage.getItem('PT_TEAM_NAME') || 'Power Team',
       tab: 'roster', quarters: [], currentName: '', quarterName: '', exists: false,
       roster: [], groups: [], members: [], dirty: false
     };
+
+    function applyAdminTeamName(name) {
+      const clean = String(name || '').trim() || 'Power Team';
+      st.teamName = clean;
+      localStorage.setItem('PT_TEAM_NAME', clean);
+      document.title = `${clean} 後台｜名冊與人員管理`;
+      const h1 = document.getElementById('adminHeaderTitle');
+      if (h1) h1.textContent = `🛠️ ${clean} 後台`;
+      const input = document.getElementById('inputTeamName');
+      if (input && document.activeElement !== input) input.value = clean;
+    }
     const $ = (id) => document.getElementById(id);
     const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     const groupName = (g) => (g === 0 ? '預備名額' : `第 ${g} 組`);
@@ -198,6 +217,7 @@
 
     async function load(quarterName) {
       const r = await api('adminGetState', { quarterName });
+      if (r.teamName) applyAdminTeamName(r.teamName);
       Object.assign(st, { quarters: r.quarters, currentName: r.currentName, quarterName: r.quarterName, exists: r.exists, roster: r.roster, members: r.members });
       st.groups = [...new Set(st.roster.map((m) => m.group))];
       setDirty(false);
@@ -722,8 +742,27 @@
     $('btnLogout').addEventListener('click', logout);
     document.querySelectorAll('.tab').forEach((b) => b.addEventListener('click', () => { st.tab = b.dataset.tab; render(); }));
 
+    $('formTeamName').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const val = $('inputTeamName').value.trim();
+      if (!val) return toast('系統名稱不可為空白', false);
+      const btn = $('btnSaveTeamName');
+      btn.disabled = true;
+      try {
+        const res = await api('adminSetTeamName', { teamName: val });
+        applyAdminTeamName(res.teamName);
+        toast(`已將系統名稱更新為「${res.teamName}」`);
+      } catch (err) {
+        toast(err.message, false);
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
     window.addEventListener('beforeunload', (e) => { if (st.dirty) e.preventDefault(); });
 
+    applyAdminTeamName(st.teamName);
+    fetch(API_URL + '?action=getAppSettings').then((r) => r.json()).then((d) => { if (d && d.teamName) applyAdminTeamName(d.teamName); }).catch(() => {});
     if (st.key) enter();
   </script>
 </body>

@@ -78,6 +78,10 @@ async function handleGet(params) {
   const lineUid = params.get('lineUid') || '';
   const dateStr = params.get('date') || today();
 
+  if (action === 'getAppSettings') {
+    return { success: true, teamName: CONFIG.APP.TEAM_NAME };
+  }
+
   if (action === 'getInitialData') {
     const allMembers = await store.getAllMembers();
     const currentMember = allMembers.find((m) => lineUid && m.lineUid === lineUid) || null;
@@ -85,6 +89,7 @@ async function handleGet(params) {
     const isLeader = boundPerson ? await store.isLeader(boundPerson.id) : false;
     return {
       success: true,
+      teamName: CONFIG.APP.TEAM_NAME,
       isBound: !!currentMember,
       isLeader,
       currentMember,
@@ -161,12 +166,13 @@ async function handleGet(params) {
   }
 
   if (action === 'getTeamPerformance') {
-    return store.getTeamPerformanceData(
+    const perf = await store.getTeamPerformanceData(
       params.get('period') || 'week',
       params.get('param') || 'current',
       params.get('groupId') || 'all',
       lineUid
     );
+    return { ...perf, teamName: CONFIG.APP.TEAM_NAME };
   }
 
   return { success: false, message: '未知的 Action' };
@@ -189,6 +195,7 @@ async function handleAdmin(body) {
     ]);
     return {
       success: true,
+      teamName: CONFIG.APP.TEAM_NAME,
       currentName: current.name,
       quarters: names.map((name) => ({ name, ...quarterByName(name), exists: saved.some((x) => x.name === name) })),
       quarterName,
@@ -236,6 +243,12 @@ async function handleAdmin(body) {
     if (!Number(body.memberId)) return { success: false, message: '缺少夥伴' };
     const leaderIds = await store.setMemberLeaders(Number(body.memberId), Array.isArray(body.leaderIds) ? body.leaderIds : []);
     return { success: true, leaderIds };
+  }
+
+  if (body.action === 'adminSetTeamName') {
+    const teamName = await store.setTeamName(body.teamName);
+    CONFIG.APP.TEAM_NAME = teamName;
+    return { success: true, teamName };
   }
 
   return { success: false, message: '未知的後台 Action' };
@@ -504,6 +517,7 @@ Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
 
   try {
+    CONFIG.APP.TEAM_NAME = await store.getTeamName();
     const url = new URL(req.url);
 
     if (req.method === 'GET') return json(await handleGet(url.searchParams));

@@ -51,6 +51,33 @@ const check = ({ data, error }) => { if (error) throw new Error(error.message); 
 
 export function createStore(sb) {
   return {
+    /* ---------- 系統設定 ---------- */
+
+    /** 取得系統／戰隊名稱（預設 'Power Team'） */
+    async getTeamName() {
+      try {
+        const row = check(await sb.from('app_settings').select('value').eq('key', 'team_name').maybeSingle());
+        const val = row && typeof row.value === 'string' ? row.value.trim() : '';
+        return val || 'Power Team';
+      } catch {
+        return 'Power Team';
+      }
+    },
+
+    /** 更新系統／戰隊名稱 */
+    async setTeamName(name) {
+      const clean = String(name || '').trim();
+      if (!clean) throw new Error('系統名稱不可為空白');
+      if (clean.length > 40) throw new Error('系統名稱請勿超過 40 個字');
+      const { error } = await sb.from('app_settings').upsert({
+        key: 'team_name',
+        value: clean,
+        updated_at: new Date().toISOString()
+      });
+      if (error) throw new Error(error.message);
+      return clean;
+    },
+
     /* ---------- 季度 ---------- */
 
     /** 今天所屬季度（名冊沒建立則 null） */

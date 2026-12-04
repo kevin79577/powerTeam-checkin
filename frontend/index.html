@@ -567,7 +567,7 @@
     <div class="bg-white rounded-3xl max-w-sm w-full p-6 space-y-4 shadow-2xl">
       <div class="text-center space-y-1">
         <span class="text-4xl">👋</span>
-        <h3 class="text-lg font-bold text-slate-900">歡迎加入 Power Team！</h3>
+        <h3 id="bindModalTitle" class="text-lg font-bold text-slate-900">歡迎加入 Power Team！</h3>
         <p class="text-xs text-slate-500">首次使用請先選擇您的姓名，完成一鍵綁定</p>
       </div>
 
@@ -879,6 +879,7 @@
     };
 
     const state = {
+      teamName: localStorage.getItem('POWER_TEAM_NAME') || 'Power Team',
       lineUid: '',
       memberId: '',
       userName: '',
@@ -939,7 +940,28 @@
       }
     }
 
+    function applyTeamName(name) {
+      const clean = String(name || '').trim() || 'Power Team';
+      state.teamName = clean;
+      localStorage.setItem('POWER_TEAM_NAME', clean);
+      const bindTitle = document.getElementById('bindModalTitle');
+      if (bindTitle) bindTitle.textContent = `歡迎加入 ${clean}！`;
+      const headerText = document.getElementById('headerText');
+      if (lbState.currentTab === 'leaderboard') {
+        if (headerText) headerText.textContent = `${clean} 團隊戰報`;
+        document.title = `${clean} 團隊戰報`;
+      } else {
+        if (headerText) headerText.textContent = `${clean} 行動打卡`;
+        document.title = `${clean} 每日行動打卡`;
+      }
+    }
+
     document.addEventListener('DOMContentLoaded', () => {
+      applyTeamName(state.teamName);
+      const apiUrl = window.GAS_API_URL || localStorage.getItem('POWER_TEAM_GAS_URL');
+      if (apiUrl) {
+        fetch(apiUrl + '?action=getAppSettings').then((r) => r.json()).then((d) => { if (d && d.teamName) applyTeamName(d.teamName); }).catch(() => {});
+      }
       initDatePicker();
       bindUIEvents();
       initRouting();
@@ -1250,6 +1272,7 @@
     function onInitialDataLoaded(data) {
       showLoading(false);
       if (data && data.success) {
+        if (data.teamName) applyTeamName(data.teamName);
         state.isLeader = !!data.isLeader;
         // 如果後端已成功綁定此 UID
         if (data.isBound && data.currentMember) {
@@ -1584,7 +1607,7 @@
             applyTodayLog(res.todayLog || null);
             setCheckinFormLoading(false);
             document.getElementById('bindModal').classList.add('hidden');
-            showCustomAlert('綁定成功！', `歡迎 ${state.userName} 夥伴加入 Power Team`, '✓', 'success');
+            showCustomAlert('綁定成功！', `歡迎 ${state.userName} 夥伴加入 ${state.teamName}`, '✓', 'success');
           } else {
             setCheckinFormLoading(false);
             showCustomAlert('綁定失敗', (res ? res.message : '') || '請確認姓名後重試', '⚠️', 'error');
@@ -1843,11 +1866,11 @@
         if (tabLb) tabLb.className = 'flex-1 py-2 text-xs font-bold rounded-xl transition-all duration-200 flex items-center justify-center gap-1.5 text-slate-500 hover:text-slate-800';
         
         if (headerIcon) headerIcon.textContent = '🔥';
-        if (headerText) headerText.textContent = 'Power Team 行動打卡';
+        if (headerText) headerText.textContent = `${state.teamName} 行動打卡`;
         if (btnWeeklySummary) btnWeeklySummary.classList.remove('hidden');
         if (btnNavToLeaderboard) btnNavToLeaderboard.classList.remove('hidden');
         if (btnNavToCheckin) btnNavToCheckin.classList.add('hidden');
-        document.title = 'Power Team 每日行動打卡';
+        document.title = `${state.teamName} 每日行動打卡`;
 
         viewCheckin.classList.remove('hidden');
         footerSubmit.classList.remove('hidden');
@@ -1857,11 +1880,11 @@
         if (tabCheckin) tabCheckin.className = 'flex-1 py-2 text-xs font-bold rounded-xl transition-all duration-200 flex items-center justify-center gap-1.5 text-slate-500 hover:text-slate-800';
 
         if (headerIcon) headerIcon.textContent = '🏆';
-        if (headerText) headerText.textContent = 'Power Team 團隊戰報';
+        if (headerText) headerText.textContent = `${state.teamName} 團隊戰報`;
         if (btnWeeklySummary) btnWeeklySummary.classList.add('hidden');
         if (btnNavToLeaderboard) btnNavToLeaderboard.classList.add('hidden');
         if (btnNavToCheckin) btnNavToCheckin.classList.remove('hidden');
-        document.title = 'Power Team 團隊戰報';
+        document.title = `${state.teamName} 團隊戰報`;
 
         viewCheckin.classList.add('hidden');
         footerSubmit.classList.add('hidden');
@@ -2039,6 +2062,7 @@
     function renderLeaderboard() {
       const data = lbState.currentData;
       if (!data) return;
+      if (data.teamName) applyTeamName(data.teamName);
 
       // 0. 動態同步隊伍組別按鈕（依這次紀錄的名冊組數動態顯示）
       const groups = Array.isArray(data.availableGroups)
@@ -2814,7 +2838,8 @@
           fileLabel = mName;
         }
 
-        const filename = `PowerTeam_${qName}_${fileLabel}_打卡紀錄.xlsx`;
+        const safeTeam = String(state.teamName || 'PowerTeam').replace(/[\\/?*[\]:\s]+/g, '');
+        const filename = `${safeTeam}_${qName}_${fileLabel}_打卡紀錄.xlsx`;
         XLSX.writeFile(wb, filename);
 
         statusEl.textContent = `✅ 已產生 ${filename}（共 ${(res.logs || []).length} 筆紀錄）`;

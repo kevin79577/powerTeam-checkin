@@ -71,7 +71,8 @@ export const LineService = {
       ? p.isLate
       : String(p.isLate || '').includes('補打卡'));
     const headerColor = isWeekly ? '#0284C7' : (isLate ? '#E67E22' : '#27AE60');
-    const titleText = isWeekly ? '📊 Power Team 本週戰績' : (isLate ? '⏳ Power Team 補打卡' : '🔥 Power Team 每日打卡');
+    const teamName = (CONFIG.APP && CONFIG.APP.TEAM_NAME) || 'Power Team';
+    const titleText = isWeekly ? `📊 ${teamName} 本週戰績` : (isLate ? `⏳ ${teamName} 補打卡` : `🔥 ${teamName} 每日打卡`);
     const statusBadge = p.statusBadge || (isWeekly ? '【本週打卡】' : (isLate ? '【補打卡】' : '【按表操課】'));
 
     // 格式化打卡日期為「月/日」（例如：10/8）或本週週期
@@ -626,7 +627,7 @@ export const LineService = {
           contents: [
             {
               type: 'text',
-              text: '⚡ POWER TEAM 每日行動',
+              text: `⚡ ${((CONFIG.APP && CONFIG.APP.TEAM_NAME) || 'Power Team').toUpperCase()} 每日行動`,
               color: '#38BDF8',
               weight: 'bold',
               size: 'xs'
@@ -692,7 +693,7 @@ export const LineService = {
           contents: [
             {
               type: 'text',
-              text: '⚡ POWER TEAM 本週行動',
+              text: `⚡ ${((CONFIG.APP && CONFIG.APP.TEAM_NAME) || 'Power Team').toUpperCase()} 本週行動`,
               color: '#38BDF8',
               weight: 'bold',
               size: 'xs'
@@ -758,7 +759,7 @@ export const LineService = {
           contents: [
             {
               type: 'text',
-              text: '⚡ POWER TEAM 戰隊提醒',
+              text: `⚡ ${((CONFIG.APP && CONFIG.APP.TEAM_NAME) || 'Power Team').toUpperCase()} 戰隊提醒`,
               color: '#F87171',
               weight: 'bold',
               size: 'xs'
@@ -826,7 +827,7 @@ export const LineService = {
           contents: [
             {
               type: 'text',
-              text: '⚡ POWER TEAM 戰隊覆盤',
+              text: `⚡ ${((CONFIG.APP && CONFIG.APP.TEAM_NAME) || 'Power Team').toUpperCase()} 戰隊覆盤`,
               color: '#A78BFA',
               weight: 'bold',
               size: 'xs'
@@ -1380,7 +1381,8 @@ export const LineService = {
       );
     }
     const weekLabelText = data.weekLabel || data.periodLabel || '本週';
-    const altSummary = `🏆【Power Team 週戰報 (${weekLabelText})】總產生 ${s.totalBv || 0} BV，打卡率 ${s.checkinRate || '0%'}`;
+    const teamName = (CONFIG.APP && CONFIG.APP.TEAM_NAME) || 'Power Team';
+    const altSummary = `🏆【${teamName} 週戰報 (${weekLabelText})】總產生 ${s.totalBv || 0} BV，打卡率 ${s.checkinRate || '0%'}`;
 
     return {
       type: 'flex',
@@ -1394,7 +1396,7 @@ export const LineService = {
           backgroundColor: '#1E3A8A',
           paddingAll: '16px',
           contents: [
-            { type: 'text', text: '🏆 Power Team 團隊週戰報', color: '#FFFFFF', weight: 'bold', size: 'md' },
+            { type: 'text', text: `🏆 ${teamName} 團隊週戰報`, color: '#FFFFFF', weight: 'bold', size: 'md' },
             { type: 'text', text: `📅 週期：${weekLabelText} 結算`, color: '#93C5FD', size: 'xs', margin: 'xs' }
           ]
         },

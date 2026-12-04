@@ -5,6 +5,7 @@
  *   LIFF_ID、DEADLINE_HOUR（選填，有預設值）
  */
 export const CONFIG = {
+  APP: { TEAM_NAME: 'Power Team' },
   LINE: { CHANNEL_ACCESS_TOKEN: '', CHANNEL_SECRET: '', LIFF_ID: '2011770495-NCS3BRFa' },
   RULES: { DEADLINE_HOUR: 23 }
 };

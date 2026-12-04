@@ -237,6 +237,17 @@ test('固定 Leader 與「我的團隊」跨組戰報（含自己、排除第 0 
   });
 });
 
+test('系統名稱設定：預設 Power Team，讀取資料庫設定值', async () => {
+  const defaultStore = db([]);
+  assert.equal(await defaultStore.getTeamName(), 'Power Team');
+
+  const customStore = db([], { app_settings: [{ key: 'team_name', value: 'Super Team' }] });
+  assert.equal(await customStore.getTeamName(), 'Super Team');
+
+  await assert.rejects(customStore.setTeamName('   '), /不可為空白/);
+  await assert.rejects(customStore.setTeamName('a'.repeat(41)), /請勿超過 40/);
+});
+
 test('超過 1000 筆會分頁讀完', async () => {
   const many = Array.from({ length: 2500 }, () => log('阿湯哥', '2026-10-01', { bv: 1 }));
   const store = db(many);
