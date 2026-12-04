@@ -241,14 +241,76 @@ export function createStore(sb) {
       };
     },
 
-    /** 歷史打卡紀錄：日期由新到舊，可依成員篩選，分頁載入 */
-    async getHistory({ memberId, offset = 0, limit = 30 } = {}) {
+    /** 歷史打卡紀錄：日期由新到舊，可依日期區間、組別、單一成員篩選，分頁載入 */
+    async getHistory({ memberId, memberIds, startDate, endDate, offset = 0, limit = 30 } = {}) {
       const lim = Math.min(Math.max(Number(limit) || 30, 1), 100);
       const off = Math.max(Number(offset) || 0, 0);
+      if (Array.isArray(memberIds) && memberIds.length === 0) {
+        return { logs: [], hasMore: false, nextOffset: off };
+      }
       let q = sb.from('daily_checkins').select(LOG_SELECT);
       if (memberId) q = q.eq('member_id', Number(memberId));
+      else if (Array.isArray(memberIds)) q = q.in('member_id', memberIds.map(Number));
+      if (startDate) q = q.gte('checkin_date', startDate);
+      if (endDate) q = q.lte('checkin_date', endDate);
       const rows = check(await q.order('checkin_date', { ascending: false }).order('id', { ascending: false }).range(off, off + lim));
       return { logs: rows.slice(0, lim).map(rowToLog), hasMore: rows.length > lim, nextOffset: off + lim };
+    },
+
+    /** 本季打卡紀錄匯出資料（固定本季區間，可選全部組別／指定組別／指定個人） */
+    async getQuarterExport({ scope = 'all', group = '', memberId = '' } = {}) {
+      const current = await this.requireCurrentQuarter();
+      const roster = (await this.getRoster(current.id)).filter((m) => Number(m.group) > 0);
+      const groups = [...new Set(roster.map((m) => Number(m.group)))].sort((a, b) => a - b);
+
+      let targetMembers = roster;
+      let queryMemberId = null;
+
+      if (scope === 'member' && memberId) {
+        queryMemberId = Number(memberId);
+        const found = roster.find((m) => m.id === queryMemberId);
+        if (found) {
+          targetMembers = [found];
+        } else {
+          const all = await this.listAllMembers();
+          const legacy = all.find((m) => m.id === queryMemberId);
+          targetMembers = legacy ? [{ id: legacy.id, name: legacy.name, group: 0, role: '' }] : [];
+        }
+      } else if (scope === 'group' && group) {
+        const gNum = Number(group);
+        targetMembers = roster.filter((m) => Number(m.group) === gNum);
+      }
+
+      const memberInfoById = new Map(targetMembers.map((m) => [m.id, m]));
+      const memberInfoByName = new Map(targetMembers.map((m) => [m.name, m]));
+
+      let logs = [];
+      if (queryMemberId) {
+        logs = await this.getLogsInRange(current.startStr, current.endStr, queryMemberId);
+      } else if (targetMembers.length > 0) {
+        const allLogs = await this.getLogsInRange(current.startStr, current.endStr);
+        logs = allLogs.filter((l) => memberInfoByName.has(l.name));
+      }
+
+      const enrichedLogs = logs.map((l) => {
+        const info = memberInfoByName.get(l.name) || memberInfoById.get(queryMemberId);
+        return {
+          ...l,
+          group: info ? Number(info.group) : 0,
+          role: info ? (info.role || '') : ''
+        };
+      });
+
+      return {
+        success: true,
+        quarterName: current.name,
+        startDate: current.startStr,
+        endDate: current.endStr,
+        scope,
+        groups: scope === 'group' && group ? [Number(group)] : groups,
+        members: targetMembers.map((m) => ({ id: m.id, name: m.name, group: Number(m.group), role: m.role || '組員' })),
+        logs: enrichedLogs
+      };
     },
 
     /** 核心 API：跨隊伍、跨時間維度（週/月/季）之團隊戰況 */

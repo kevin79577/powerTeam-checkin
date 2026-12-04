@@ -25,6 +25,7 @@ function fakeSb(tables) {
         gte: (c, v) => { rows = rows.filter((r) => r[c] >= v); return q; },
         lte: (c, v) => { rows = rows.filter((r) => r[c] <= v); return q; },
         eq: (c, v) => { rows = rows.filter((r) => r[c] === v); return q; },
+        in: (c, vs) => { rows = rows.filter((r) => vs.includes(r[c])); return q; },
         range: (a, b) => Promise.resolve({ data: result().slice(a, b + 1), error: null }),
         maybeSingle: () => Promise.resolve({ data: result()[0] || null, error: null }),
         then: (res, rej) => Promise.resolve({ data: result(), error: null }).then(res, rej)
@@ -181,6 +182,32 @@ test('歷史紀錄：日期由新到舊、分頁、依成員篩選', async () =>
   assert.equal(p2.hasMore, false);
   const tom = await store.getHistory({ memberId: '1' });
   assert.deepEqual(tom.logs.map((l) => l.date), ['2026-10-03', '2026-10-02', '2026-10-01']);
+  // 日期區間＋組別（memberIds）篩選
+  const ranged = await store.getHistory({ startDate: '2026-10-02', endDate: '2026-10-03', memberIds: [2] });
+  assert.deepEqual(ranged.logs.map((l) => `${l.date} ${l.name}`), ['2026-10-03 婷婷']);
+  const emptyGroup = await store.getHistory({ memberIds: [] });
+  assert.deepEqual(emptyGroup.logs, []);
+});
+
+test('本季匯出：固定本季區間，支援全部組別／指定組別／個人', async () => {
+  const store = db([
+    log('阿湯哥', '2026-10-05', { bv: 200 }),
+    log('婷婷', '2026-10-06', { bv: 300 }),
+    log('預備夥伴1', '2026-10-07', { bv: 999 })
+  ]);
+  await withToday('2026-10-10', async () => {
+    const all = await store.getQuarterExport({ scope: 'all' });
+    assert.equal(all.quarterName, '2026.Q4');
+    assert.deepEqual(all.groups, [1, 2]);
+    assert.deepEqual(all.logs.map((l) => [l.name, l.group, l.role]), [['阿湯哥', 1, '組長'], ['婷婷', 2, '組員']]);
+
+    const g2 = await store.getQuarterExport({ scope: 'group', group: '2' });
+    assert.deepEqual(g2.groups, [2]);
+    assert.deepEqual(g2.logs.map((l) => l.name), ['婷婷']);
+
+    const one = await store.getQuarterExport({ scope: 'member', memberId: '1' });
+    assert.deepEqual(one.logs.map((l) => l.name), ['阿湯哥']);
+  });
 });
 
 test('超過 1000 筆會分頁讀完', async () => {

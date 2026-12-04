@@ -452,10 +452,15 @@
           </select>
         </div>
 
-        <!-- 歷史打卡紀錄入口 -->
-        <button id="btnOpenHistory" type="button" class="mt-2.5 w-full py-2 text-xs font-bold rounded-xl bg-amber-50 text-amber-700 border border-amber-200 hover:bg-amber-100 active:scale-95 transition">
-          📜 歷史打卡紀錄（由新到舊）
-        </button>
+        <!-- 歷史打卡紀錄 ＆ 本季匯出 Excel -->
+        <div class="mt-2.5 grid grid-cols-2 gap-2">
+          <button id="btnOpenHistory" type="button" class="py-2 px-2 text-xs font-bold rounded-xl bg-amber-50 text-amber-700 border border-amber-200 hover:bg-amber-100 active:scale-95 transition">
+            📜 歷史打卡紀錄
+          </button>
+          <button id="btnOpenExport" type="button" class="py-2 px-2 text-xs font-bold rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 active:scale-95 transition">
+            📥 匯出本季 Excel
+          </button>
+        </div>
       </div>
     </section>
 
@@ -606,17 +611,80 @@
       <div class="max-w-md mx-auto flex items-center gap-2">
         <button id="btnCloseHistory" type="button" class="text-slate-500 text-sm font-bold px-2 py-1 rounded-lg hover:bg-slate-100">← 返回</button>
         <h2 class="flex-1 text-sm font-black text-slate-800">📜 歷史打卡紀錄</h2>
+        <button id="btnHistoryThisWeek" type="button" class="text-[11px] font-bold px-2 py-1 rounded-lg bg-blue-50 text-blue-700 hover:bg-blue-100">本週</button>
+        <button id="btnHistoryAllDates" type="button" class="text-[11px] font-bold px-2 py-1 rounded-lg bg-slate-100 text-slate-600 hover:bg-slate-200">全部日期</button>
       </div>
-      <div class="max-w-md mx-auto mt-2">
-        <select id="selectHistoryMember" aria-label="篩選夥伴" class="w-full text-xs p-2 bg-slate-50 border border-slate-200 rounded-lg text-slate-700 focus:outline-none focus:ring-1 focus:ring-blue-500">
-          <option value="">全部夥伴</option>
-        </select>
+      <div class="max-w-md mx-auto mt-2 space-y-2">
+        <!-- 日期區間 -->
+        <div class="flex items-center gap-1.5">
+          <input id="inputHistoryStart" type="date" aria-label="開始日期" class="flex-1 min-w-0 text-xs p-1.5 bg-slate-50 border border-slate-200 rounded-lg text-slate-700 focus:outline-none focus:ring-1 focus:ring-blue-500">
+          <span class="text-xs text-slate-400 font-bold">～</span>
+          <input id="inputHistoryEnd" type="date" aria-label="結束日期" class="flex-1 min-w-0 text-xs p-1.5 bg-slate-50 border border-slate-200 rounded-lg text-slate-700 focus:outline-none focus:ring-1 focus:ring-blue-500">
+        </div>
+        <!-- 組別與夥伴篩選 -->
+        <div class="grid grid-cols-2 gap-2">
+          <select id="selectHistoryGroup" aria-label="篩選組別" class="w-full text-xs p-2 bg-slate-50 border border-slate-200 rounded-lg text-slate-700 focus:outline-none focus:ring-1 focus:ring-blue-500">
+            <option value="all">全部組別</option>
+          </select>
+          <select id="selectHistoryMember" aria-label="篩選夥伴" class="w-full text-xs p-2 bg-slate-50 border border-slate-200 rounded-lg text-slate-700 focus:outline-none focus:ring-1 focus:ring-blue-500">
+            <option value="">全部夥伴</option>
+          </select>
+        </div>
       </div>
     </div>
     <div class="max-w-md mx-auto p-4 space-y-2.5 pb-10">
       <div id="historyList" class="space-y-2.5"></div>
       <div id="historyStatus" class="text-center text-xs text-slate-400 py-3"></div>
       <button id="btnHistoryMore" type="button" class="hidden w-full py-2.5 text-xs font-bold rounded-xl bg-white border border-slate-200 text-slate-600 hover:bg-slate-100 active:scale-95 transition">載入更多</button>
+    </div>
+  </div>
+
+  <!-- 匯出本季 Excel 彈窗 -->
+  <div id="exportModal" class="hidden fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-sm w-full p-5 space-y-4 shadow-2xl">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-2.5">
+        <h3 class="text-sm font-black text-slate-800 flex items-center gap-1.5">
+          <span>📥</span> 匯出本季打卡紀錄（Excel）
+        </h3>
+        <button id="btnCloseExport" type="button" class="text-slate-400 hover:text-slate-600 text-xl font-bold leading-none">×</button>
+      </div>
+
+      <div class="p-2.5 rounded-xl bg-blue-50/70 border border-blue-200/70 text-xs text-blue-900">
+        <div class="font-bold">📅 匯出區間（固定為本季）</div>
+        <div id="txtExportQuarterRange" class="text-[11px] text-blue-700 mt-0.5">載入本季區間中...</div>
+      </div>
+
+      <div class="space-y-2">
+        <div class="text-xs font-bold text-slate-600">選擇匯出對象</div>
+        <div class="grid grid-cols-3 gap-1.5" id="exportScopeButtons">
+          <button type="button" data-scope="all" class="btn-export-scope py-2 text-xs font-bold rounded-xl bg-emerald-600 text-white shadow-xs transition">全部組別</button>
+          <button type="button" data-scope="group" class="btn-export-scope py-2 text-xs font-bold rounded-xl bg-slate-100 text-slate-600 hover:bg-slate-200 transition">指定組別</button>
+          <button type="button" data-scope="member" class="btn-export-scope py-2 text-xs font-bold rounded-xl bg-slate-100 text-slate-600 hover:bg-slate-200 transition">個人</button>
+        </div>
+
+        <p id="exportAllHint" class="text-[11px] text-slate-500 bg-slate-50 p-2.5 rounded-xl border border-slate-200/80">
+          📑 將依各組別拆成不同的 Excel 工作表（第 1 組、第 2 組…）。
+        </p>
+
+        <div id="exportGroupBox" class="hidden">
+          <label for="selectExportGroup" class="block text-[11px] font-bold text-slate-500 mb-1">選擇組別：</label>
+          <select id="selectExportGroup" class="w-full text-xs p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-500"></select>
+        </div>
+
+        <div id="exportMemberBox" class="hidden">
+          <label for="selectExportMember" class="block text-[11px] font-bold text-slate-500 mb-1">選擇夥伴：</label>
+          <select id="selectExportMember" class="w-full text-xs p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-500"></select>
+        </div>
+      </div>
+
+      <div id="exportStatusText" class="hidden text-center text-xs text-slate-500"></div>
+
+      <div class="flex gap-2 pt-1">
+        <button id="btnCancelExport" type="button" class="flex-1 py-2.5 text-xs font-bold rounded-xl bg-slate-100 text-slate-600 hover:bg-slate-200 transition">取消</button>
+        <button id="btnDoExport" type="button" class="flex-[2] py-2.5 text-xs font-bold rounded-xl bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white shadow transition">
+          📥 下載 Excel (.xlsx)
+        </button>
+      </div>
     </div>
   </div>
 
@@ -778,16 +846,39 @@
         throw new Error('未設定 GAS_API_URL');
       },
 
-      async getHistory(memberId, offset) {
+      async getHistory({ memberId = '', group = 'all', startDate = '', endDate = '', offset = 0, limit = 30 } = {}) {
         const apiUrl = window.GAS_API_URL || localStorage.getItem('POWER_TEAM_GAS_URL');
         if (!apiUrl) throw new Error('未設定 GAS_API_URL');
-        const res = await fetch(apiUrl + '?action=getHistory&memberId=' + encodeURIComponent(memberId || '') + '&offset=' + (offset || 0));
+        const qs = new URLSearchParams({
+          action: 'getHistory',
+          memberId: memberId || '',
+          group: group || 'all',
+          startDate: startDate || '',
+          endDate: endDate || '',
+          offset: String(offset || 0),
+          limit: String(limit || 30)
+        });
+        const res = await fetch(apiUrl + '?' + qs.toString());
+        return await res.json();
+      },
+
+      async getQuarterExport({ scope = 'all', group = '', memberId = '' } = {}) {
+        const apiUrl = window.GAS_API_URL || localStorage.getItem('POWER_TEAM_GAS_URL');
+        if (!apiUrl) throw new Error('未設定 GAS_API_URL');
+        const qs = new URLSearchParams({
+          action: 'getQuarterExport',
+          scope: scope || 'all',
+          group: group || '',
+          memberId: memberId || ''
+        });
+        const res = await fetch(apiUrl + '?' + qs.toString());
         return await res.json();
       }
     };
 
     const state = {
       lineUid: '',
+      memberId: '',
       userName: '',
       group: 1,
       role: '組員',
@@ -1158,6 +1249,7 @@
       if (data && data.success) {
         // 如果後端已成功綁定此 UID
         if (data.isBound && data.currentMember) {
+          state.memberId = data.currentMember.id ? String(data.currentMember.id) : '';
           state.userName = data.currentMember.name;
           state.group = data.currentMember.group;
           state.role = data.currentMember.role;
@@ -1469,6 +1561,7 @@
           const res = await BackendAPI.bindMember(selectedName, state.lineUid, currentSelectedDate);
           showLoading(false);
           if (res && res.success) {
+            state.memberId = res.id ? String(res.id) : '';
             state.userName = res.name;
             state.group = res.group;
             state.role = res.role;
@@ -1518,14 +1611,62 @@
       document.getElementById('tabBtnCheckin')?.addEventListener('click', () => switchTab('checkin'));
       document.getElementById('tabBtnLeaderboard')?.addEventListener('click', () => switchTab('leaderboard'));
 
-      // 歷史打卡紀錄
+      // 歷史打卡紀錄 ＆ 匯出本季 Excel
       document.getElementById('btnOpenHistory')?.addEventListener('click', openHistory);
       document.getElementById('btnCloseHistory')?.addEventListener('click', closeHistory);
       document.getElementById('btnHistoryMore')?.addEventListener('click', () => loadHistory(false));
+      document.getElementById('btnHistoryThisWeek')?.addEventListener('click', () => {
+        const w = historyState.defaultWeek || getDefaultCurrentWeekRange();
+        historyState.startDate = w.startDate;
+        historyState.endDate = w.endDate;
+        document.getElementById('inputHistoryStart').value = w.startDate;
+        document.getElementById('inputHistoryEnd').value = w.endDate;
+        loadHistory(true);
+      });
+      document.getElementById('btnHistoryAllDates')?.addEventListener('click', () => {
+        historyState.startDate = '';
+        historyState.endDate = '';
+        document.getElementById('inputHistoryStart').value = '';
+        document.getElementById('inputHistoryEnd').value = '';
+        loadHistory(true);
+      });
+      document.getElementById('inputHistoryStart')?.addEventListener('change', (e) => {
+        historyState.startDate = e.target.value;
+        if (historyState.startDate && historyState.endDate && historyState.startDate > historyState.endDate) {
+          historyState.endDate = historyState.startDate;
+          document.getElementById('inputHistoryEnd').value = historyState.endDate;
+        }
+        loadHistory(true);
+      });
+      document.getElementById('inputHistoryEnd')?.addEventListener('change', (e) => {
+        historyState.endDate = e.target.value;
+        if (historyState.startDate && historyState.endDate && historyState.endDate < historyState.startDate) {
+          historyState.startDate = historyState.endDate;
+          document.getElementById('inputHistoryStart').value = historyState.startDate;
+        }
+        loadHistory(true);
+      });
+      document.getElementById('selectHistoryGroup')?.addEventListener('change', (e) => {
+        historyState.group = e.target.value;
+        historyState.memberId = '';
+        renderHistoryMemberOptions();
+        loadHistory(true);
+      });
       document.getElementById('selectHistoryMember')?.addEventListener('change', (e) => {
         historyState.memberId = e.target.value;
         loadHistory(true);
       });
+
+      // 匯出本季 Excel 彈窗事件
+      document.getElementById('btnOpenExport')?.addEventListener('click', openExportModal);
+      document.getElementById('btnCloseExport')?.addEventListener('click', closeExportModal);
+      document.getElementById('btnCancelExport')?.addEventListener('click', closeExportModal);
+      document.getElementById('exportScopeButtons')?.addEventListener('click', (e) => {
+        const btn = e.target.closest('.btn-export-scope');
+        if (!btn) return;
+        setExportScope(btn.getAttribute('data-scope'));
+      });
+      document.getElementById('btnDoExport')?.addEventListener('click', executeQuarterExport);
 
       // 小組篩選切換（事件委派，支援動態產生的組別按鈕）
       document.getElementById('groupFilterButtons')?.addEventListener('click', (e) => {
@@ -2273,8 +2414,41 @@
         });
     }
 
-    // ===== 📜 歷史打卡紀錄 =====
-    const historyState = { offset: 0, memberId: '', reqId: 0, lastDate: '', membersLoaded: false };
+    // ===== 📜 歷史打卡紀錄 ＆ 📥 匯出本季 Excel =====
+    const ROLE_ORDER = ['教練', '組長', '副組長', '組員'];
+    const getRoleRank = (role) => {
+      const i = ROLE_ORDER.indexOf(role);
+      return i >= 0 ? i : ROLE_ORDER.length;
+    };
+    const sortMembersForSelect = (list) => [...(list || [])].sort((a, b) => {
+      const ga = (a.group && Number(a.group) > 0) ? Number(a.group) : 9999;
+      const gb = (b.group && Number(b.group) > 0) ? Number(b.group) : 9999;
+      return (ga - gb) || (getRoleRank(a.role) - getRoleRank(b.role)) || String(a.name || '').localeCompare(String(b.name || ''), 'zh-Hant');
+    });
+
+    function getDefaultCurrentWeekRange() {
+      const d = new Date();
+      const daysSinceSat = (d.getDay() + 1) % 7;
+      const sat = new Date(d.getFullYear(), d.getMonth(), d.getDate() - daysSinceSat);
+      const fri = new Date(sat.getFullYear(), sat.getMonth(), sat.getDate() + 6);
+      const fmt = (dt) => `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+      return { startDate: fmt(sat), endDate: fmt(fri) };
+    }
+
+    const historyState = {
+      offset: 0,
+      memberId: '',
+      group: 'all',
+      startDate: '',
+      endDate: '',
+      reqId: 0,
+      lastDate: '',
+      metaLoaded: false,
+      allMembers: [],
+      groups: [],
+      defaultWeek: null,
+      quarter: null
+    };
     const escHtml = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     const HISTORY_METRICS = [
       ['newListCount', '新名單'], ['trustBuilding', '潛在人選'], ['followUp', '顧客跟進'], ['meetingScheduled', '排約'],
@@ -2286,7 +2460,69 @@
       ['meetingFirstNames', '一訪'], ['meetingMaNames', '美安面'], ['meetingNotes', '備註']
     ];
 
+    function renderHistoryGroupOptions() {
+      const select = document.getElementById('selectHistoryGroup');
+      if (!select) return;
+      select.innerHTML = '<option value="all">全部組別</option>';
+      historyState.groups.forEach((g) => {
+        const opt = document.createElement('option');
+        opt.value = String(g);
+        opt.textContent = `第 ${g} 組`;
+        select.appendChild(opt);
+      });
+      select.value = historyState.group || 'all';
+    }
+
+    function renderHistoryMemberOptions() {
+      const select = document.getElementById('selectHistoryMember');
+      if (!select) return;
+      const g = historyState.group;
+      const filtered = (g && g !== 'all')
+        ? historyState.allMembers.filter((m) => String(m.group) === String(g))
+        : historyState.allMembers;
+      const sorted = sortMembersForSelect(filtered);
+      select.innerHTML = `<option value="">${(g && g !== 'all') ? `第 ${g} 組全部夥伴` : '全部夥伴'}</option>`;
+      sorted.forEach((m) => {
+        const opt = document.createElement('option');
+        opt.value = String(m.id);
+        const tag = (m.group && Number(m.group) > 0) ? `（第 ${m.group} 組${m.role ? '・' + m.role : ''}）` : '（未分組／已離隊）';
+        opt.textContent = `${m.name}${tag}`;
+        select.appendChild(opt);
+      });
+      select.value = historyState.memberId ? String(historyState.memberId) : '';
+    }
+
+    function syncHistoryMeta(res) {
+      if (Array.isArray(res.members)) historyState.allMembers = res.members;
+      if (Array.isArray(res.groups)) historyState.groups = res.groups;
+      if (res.defaultWeek) historyState.defaultWeek = res.defaultWeek;
+      if (res.quarter) historyState.quarter = res.quarter;
+      // 若 state.memberId 尚未取得，以姓名從成員清單補回自己的 ID
+      if (!state.memberId && state.userName && historyState.allMembers.length > 0) {
+        const self = historyState.allMembers.find((m) => m.name === state.userName);
+        if (self) state.memberId = String(self.id);
+      }
+      historyState.metaLoaded = true;
+    }
+
     function openHistory() {
+      // 每次開啟預設為：當週區間 ＋ 個人（未綁定則全部夥伴）
+      const w = historyState.defaultWeek || getDefaultCurrentWeekRange();
+      historyState.startDate = w.startDate;
+      historyState.endDate = w.endDate;
+      historyState.group = 'all';
+      historyState.memberId = state.memberId ? String(state.memberId) : '';
+
+      document.getElementById('inputHistoryStart').value = historyState.startDate;
+      document.getElementById('inputHistoryEnd').value = historyState.endDate;
+      if (historyState.metaLoaded) {
+        renderHistoryGroupOptions();
+        renderHistoryMemberOptions();
+      } else {
+        document.getElementById('selectHistoryGroup').value = 'all';
+        document.getElementById('selectHistoryMember').value = historyState.memberId;
+      }
+
       document.getElementById('historyView').classList.remove('hidden');
       loadHistory(true);
     }
@@ -2336,25 +2572,242 @@
       status.textContent = '載入中...';
       moreBtn.classList.add('hidden');
       try {
-        const res = await BackendAPI.getHistory(historyState.memberId, historyState.offset);
+        const res = await BackendAPI.getHistory({
+          memberId: historyState.memberId,
+          group: historyState.group,
+          startDate: historyState.startDate,
+          endDate: historyState.endDate,
+          offset: historyState.offset
+        });
         if (reqId !== historyState.reqId) return; // 已切換篩選，忽略舊回應
         if (!res || !res.success) throw new Error((res && (res.message || res.error)) || '讀取失敗');
-        if (res.members && !historyState.membersLoaded) {
-          const select = document.getElementById('selectHistoryMember');
-          res.members.forEach((m) => {
-            const opt = document.createElement('option');
-            opt.value = m.id;
-            opt.textContent = m.name;
-            select.appendChild(opt);
-          });
-          historyState.membersLoaded = true;
+        const wasMetaLoaded = historyState.metaLoaded;
+        if (res.members && !wasMetaLoaded) {
+          syncHistoryMeta(res);
+          renderHistoryGroupOptions();
+          renderHistoryMemberOptions();
+          // 若初次開啟時尚未取得 state.memberId，補抓到自己 ID 後自動切為個人重載一次
+          if (!historyState.memberId && state.memberId && historyState.group === 'all') {
+            historyState.memberId = state.memberId;
+            document.getElementById('selectHistoryMember').value = state.memberId;
+            return loadHistory(true);
+          }
         }
         list.insertAdjacentHTML('beforeend', res.logs.map(renderHistoryItem).join(''));
         historyState.offset = res.nextOffset;
-        status.textContent = list.children.length === 0 ? '目前沒有打卡紀錄' : (res.hasMore ? '' : '— 已經到底了 —');
+        status.textContent = list.children.length === 0 ? '此條件下目前沒有打卡紀錄' : (res.hasMore ? '' : '— 已經到底了 —');
         moreBtn.classList.toggle('hidden', !res.hasMore);
       } catch (err) {
         if (reqId === historyState.reqId) status.textContent = '讀取失敗：' + err.message;
+      }
+    }
+
+    // ===== 📥 匯出本季 Excel =====
+    const exportState = { scope: 'all', xlsxPromise: null };
+
+    function ensureSheetJsLoaded() {
+      if (typeof window.XLSX !== 'undefined') return Promise.resolve(window.XLSX);
+      if (!exportState.xlsxPromise) {
+        exportState.xlsxPromise = new Promise((resolve, reject) => {
+          const s = document.createElement('script');
+          s.src = 'https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js';
+          s.onload = () => (window.XLSX ? resolve(window.XLSX) : reject(new Error('Excel 套件載入失敗')));
+          s.onerror = () => {
+            exportState.xlsxPromise = null;
+            reject(new Error('無法載入 Excel 匯出套件，請檢查網路連線'));
+          };
+          document.head.appendChild(s);
+        });
+      }
+      return exportState.xlsxPromise;
+    }
+
+    function setExportScope(scope) {
+      exportState.scope = scope;
+      document.querySelectorAll('.btn-export-scope').forEach((btn) => {
+        const active = btn.getAttribute('data-scope') === scope;
+        btn.className = active
+          ? 'btn-export-scope py-2 text-xs font-bold rounded-xl bg-emerald-600 text-white shadow-xs transition'
+          : 'btn-export-scope py-2 text-xs font-bold rounded-xl bg-slate-100 text-slate-600 hover:bg-slate-200 transition';
+      });
+      document.getElementById('exportAllHint').classList.toggle('hidden', scope !== 'all');
+      document.getElementById('exportGroupBox').classList.toggle('hidden', scope !== 'group');
+      document.getElementById('exportMemberBox').classList.toggle('hidden', scope !== 'member');
+    }
+
+    function populateExportSelectors() {
+      const qEl = document.getElementById('txtExportQuarterRange');
+      if (historyState.quarter) {
+        qEl.textContent = `${historyState.quarter.name}（${historyState.quarter.startDate} ～ ${historyState.quarter.endDate}）`;
+      } else if (lbState.currentData && lbState.currentData.quarterName) {
+        qEl.textContent = `${lbState.currentData.quarterName} 本季完整區間`;
+      } else {
+        qEl.textContent = '本季完整區間';
+      }
+
+      const groupSelect = document.getElementById('selectExportGroup');
+      const groups = historyState.groups.length > 0 ? historyState.groups : (lbState.availableGroups || []);
+      groupSelect.innerHTML = groups.map((g) => `<option value="${g}">第 ${g} 組</option>`).join('');
+      if (state.group && groups.includes(Number(state.group))) {
+        groupSelect.value = String(state.group);
+      }
+
+      const memberSelect = document.getElementById('selectExportMember');
+      const sorted = sortMembersForSelect(historyState.allMembers.filter((m) => m.group && Number(m.group) > 0));
+      const fallbackList = sorted.length > 0 ? sorted : sortMembersForSelect(historyState.allMembers);
+      memberSelect.innerHTML = fallbackList.map((m) => {
+        const tag = (m.group && Number(m.group) > 0) ? `（第 ${m.group} 組${m.role ? '・' + m.role : ''}）` : '';
+        return `<option value="${m.id}">${escHtml(m.name)}${tag}</option>`;
+      }).join('');
+      if (state.memberId && fallbackList.some((m) => String(m.id) === String(state.memberId))) {
+        memberSelect.value = String(state.memberId);
+      }
+    }
+
+    async function openExportModal() {
+      const modal = document.getElementById('exportModal');
+      const statusEl = document.getElementById('exportStatusText');
+      statusEl.classList.add('hidden');
+      statusEl.textContent = '';
+      setExportScope('all');
+      modal.classList.remove('hidden');
+
+      if (!historyState.metaLoaded) {
+        try {
+          const res = await BackendAPI.getHistory({ offset: 0, limit: 1 });
+          if (res && res.success) syncHistoryMeta(res);
+        } catch (err) {
+          console.warn('[載入匯出選單資訊異常]', err);
+        }
+      }
+      populateExportSelectors();
+    }
+
+    function closeExportModal() {
+      document.getElementById('exportModal').classList.add('hidden');
+    }
+
+    function logToExcelRow(l) {
+      const meetTotal = (Number(l.meetingFirst) || 0) + (Number(l.meetingMa) || 0);
+      return {
+        '打卡日期': l.date || '',
+        '姓名': l.name || '',
+        '組別': l.group ? `第 ${l.group} 組` : '',
+        '身份': l.role || '',
+        '打卡狀態': l.isLate ? '補打卡' : '正常打卡',
+        '讀目標聲明': l.readGoal ? '是' : '否',
+        '聽錄音檔15分': l.listenAudio ? '是' : '否',
+        '新增名單數': Number(l.newListCount) || 0,
+        '新增名單': l.newListNames || '',
+        '潛在人選': Number(l.trustBuilding) || 0,
+        '潛在名單': l.trustBuildingNames || '',
+        '顧客': Number(l.followUp) || 0,
+        '跟進名單': l.followUpNames || '',
+        '排約數': Number(l.meetingScheduled) || 0,
+        '一訪數': Number(l.meetingFirst) || 0,
+        '一訪名單': l.meetingFirstNames || '',
+        '美安面數': Number(l.meetingMa) || 0,
+        '美安會面名單': l.meetingMaNames || '',
+        '展示計劃(SHOW)': Number(l.meetingShow) || 0,
+        '會面總數': meetTotal,
+        '會面備註': l.meetingNotes || '',
+        '新增顧客': Number(l.newCustomer) || 0,
+        '顧客回購': Number(l.repeatCustomer) || 0,
+        '零售利潤': Number(l.cashProfit) || 0,
+        'BV業績': Number(l.bv) || 0,
+        '賣票張數': Number(l.tickets) || 0,
+        '推薦店主': Number(l.sponsor) || 0
+      };
+    }
+
+    const EXCEL_HEADERS = [
+      '打卡日期', '姓名', '組別', '身份', '打卡狀態', '讀目標聲明', '聽錄音檔15分',
+      '新增名單數', '新增名單', '潛在人選', '潛在名單', '顧客', '跟進名單',
+      '排約數', '一訪數', '一訪名單', '美安面數', '美安會面名單', '展示計劃(SHOW)', '會面總數', '會面備註',
+      '新增顧客', '顧客回購', '零售利潤', 'BV業績', '賣票張數', '推薦店主'
+    ];
+
+    function safeSheetName(name) {
+      return String(name || 'Sheet').replace(/[\\/?*[\]:]/g, '_').slice(0, 31) || 'Sheet';
+    }
+
+    function buildWorksheetFromLogs(XLSX, logs) {
+      const sorted = [...logs].sort((a, b) =>
+        String(b.date || '').localeCompare(String(a.date || '')) ||
+        (getRoleRank(a.role) - getRoleRank(b.role)) ||
+        String(a.name || '').localeCompare(String(b.name || ''), 'zh-Hant')
+      );
+      const rows = sorted.map(logToExcelRow);
+      const ws = XLSX.utils.json_to_sheet(rows, { header: EXCEL_HEADERS });
+      ws['!cols'] = EXCEL_HEADERS.map((h) => ({ wch: h.includes('名單') || h.includes('備註') ? 22 : (h.length * 2 + 4) }));
+      return ws;
+    }
+
+    async function executeQuarterExport() {
+      const btn = document.getElementById('btnDoExport');
+      const statusEl = document.getElementById('exportStatusText');
+      const scope = exportState.scope;
+      const group = scope === 'group' ? document.getElementById('selectExportGroup').value : '';
+      const memberId = scope === 'member' ? document.getElementById('selectExportMember').value : '';
+
+      if (scope === 'group' && !group) {
+        showCustomAlert('請選擇組別', '目前沒有可匯出的組別', 'ℹ️', 'info');
+        return;
+      }
+      if (scope === 'member' && !memberId) {
+        showCustomAlert('請選擇夥伴', '請先選擇要匯出的夥伴', 'ℹ️', 'info');
+        return;
+      }
+
+      btn.disabled = true;
+      btn.classList.add('opacity-50');
+      statusEl.classList.remove('hidden');
+      statusEl.textContent = '正在整理本季打卡資料並產生 Excel...';
+
+      try {
+        const [XLSX, res] = await Promise.all([
+          ensureSheetJsLoaded(),
+          BackendAPI.getQuarterExport({ scope, group, memberId })
+        ]);
+        if (!res || !res.success) throw new Error((res && (res.message || res.error)) || '取得本季資料失敗');
+
+        const wb = XLSX.utils.book_new();
+        const qName = res.quarterName || '本季';
+        let fileLabel = '全部組別';
+
+        if (scope === 'all') {
+          const groups = (res.groups && res.groups.length > 0)
+            ? res.groups
+            : [...new Set((res.logs || []).map((l) => Number(l.group)).filter((g) => g > 0))].sort((a, b) => a - b);
+          if (groups.length === 0) {
+            XLSX.utils.book_append_sheet(wb, buildWorksheetFromLogs(XLSX, res.logs || []), '全部紀錄');
+          } else {
+            groups.forEach((g) => {
+              const gLogs = (res.logs || []).filter((l) => Number(l.group) === Number(g));
+              XLSX.utils.book_append_sheet(wb, buildWorksheetFromLogs(XLSX, gLogs), safeSheetName(`第${g}組`));
+            });
+          }
+          fileLabel = '全部組別';
+        } else if (scope === 'group') {
+          XLSX.utils.book_append_sheet(wb, buildWorksheetFromLogs(XLSX, res.logs || []), safeSheetName(`第${group}組`));
+          fileLabel = `第${group}組`;
+        } else {
+          const m = (res.members && res.members[0]) || null;
+          const mName = m ? m.name : '個人';
+          XLSX.utils.book_append_sheet(wb, buildWorksheetFromLogs(XLSX, res.logs || []), safeSheetName(mName));
+          fileLabel = mName;
+        }
+
+        const filename = `PowerTeam_${qName}_${fileLabel}_打卡紀錄.xlsx`;
+        XLSX.writeFile(wb, filename);
+
+        statusEl.textContent = `✅ 已產生 ${filename}（共 ${(res.logs || []).length} 筆紀錄）`;
+        setTimeout(() => closeExportModal(), 1200);
+      } catch (err) {
+        statusEl.textContent = '⚠️ 匯出失敗：' + err.message;
+      } finally {
+        btn.disabled = false;
+        btn.classList.remove('opacity-50');
       }
     }
 

@@ -110,10 +110,51 @@ async function handleGet(params) {
 
   if (action === 'getHistory') {
     const offset = Number(params.get('offset')) || 0;
-    const result = await store.getHistory({ memberId: params.get('memberId') || '', offset, limit: params.get('limit') || 30 });
-    // 第一頁順便給篩選用的成員清單（含已離隊）
-    if (offset === 0) result.members = (await store.listAllMembers()).map((m) => ({ id: m.id, name: m.name }));
+    const memberId = params.get('memberId') || '';
+    const group = params.get('group') || '';
+    const startDate = params.get('startDate') || '';
+    const endDate = params.get('endDate') || '';
+
+    const currentQ = await store.getCurrentQuarter();
+    const currentRoster = currentQ ? (await store.getRoster(currentQ.id)) : [];
+    const rosterById = new Map(currentRoster.map((m) => [m.id, m]));
+
+    let memberIds;
+    if (!memberId && group && group !== 'all') {
+      const gNum = Number(group);
+      memberIds = currentRoster.filter((m) => Number(m.group) === gNum).map((m) => m.id);
+    }
+
+    const result = await store.getHistory({
+      memberId,
+      memberIds,
+      startDate,
+      endDate,
+      offset,
+      limit: params.get('limit') || 30
+    });
+
+    // 第一頁順便給篩選用的成員清單（帶本季組別與身份，含已離隊）、可用組別、預設當週區間
+    if (offset === 0) {
+      const allMembers = await store.listAllMembers();
+      result.members = allMembers.map((m) => {
+        const r = rosterById.get(m.id);
+        return { id: m.id, name: m.name, group: r ? Number(r.group) : null, role: r ? (r.role || '組員') : '' };
+      });
+      result.groups = [...new Set(currentRoster.map((m) => Number(m.group)).filter((g) => g > 0))].sort((a, b) => a - b);
+      const curWeek = getCurrentWeekRange();
+      result.defaultWeek = { startDate: curWeek.startStr, endDate: curWeek.endStr };
+      if (currentQ) result.quarter = { name: currentQ.name, startDate: currentQ.startStr, endDate: currentQ.endStr };
+    }
     return { success: true, ...result };
+  }
+
+  if (action === 'getQuarterExport') {
+    return store.getQuarterExport({
+      scope: params.get('scope') || 'all',
+      group: params.get('group') || '',
+      memberId: params.get('memberId') || ''
+    });
   }
 
   if (action === 'getTeamPerformance') {
